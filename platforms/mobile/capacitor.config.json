@@ -1,0 +1,9 @@
+{
+  "appId": "com.puzzlara.game",
+  "appName": "Puzzlara",
+  "webDir": "../../dist",
+  "backgroundColor": "#12141c",
+  "android": { "allowMixedContent": false, "captureInput": true },
+  "ios": { "contentInset": "never", "preferredContentMode": "mobile" },
+  "plugins": { "StatusBar": { "overlaysWebView": true, "style": "DARK" } }
+}

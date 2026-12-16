@@ -33,7 +33,7 @@ async function exportEntry(e: GalleryEntry, width: number): Promise<void> {
 }
 
 function replayConfig(e: GalleryEntry): PuzzleConfig {
-  const aspect = e.source.kind === 'custom' ? e.source.aspect : ART_ASPECT;
+  const aspect = e.source.kind === 'motif' ? ART_ASPECT : e.source.aspect;
   const g = gridFor(e.pieces, aspect);
   const tt = timeTargets(g.cols * g.rows, false);
   return {

@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+/**
+ * End-to-end test of the production build: starts the game server (which also serves dist/),
+ * then plays through the main features in real browsers with real mouse input.
+ *   npm run build && npm run e2e
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadPlaywright, solveWithMouse } from './helpers.mjs';
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const OUT = path.join(root, 'e2e', 'out');
+const PORT = 8790 + Math.floor(Math.random() * 100);
+const BASE = `http://localhost:${PORT}/`;
+fs.mkdirSync(OUT, { recursive: true });
+if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) {
+  console.error('dist/ missing – run `npm run build` first');
+  process.exit(1);
+}
+
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'puzzlara-e2e-'));
+const server = spawn(process.execPath, [path.join(root, 'server', 'server.mjs'), '--port', String(PORT), '--data', data, '--static', path.join(root, 'dist')], { stdio: 'pipe' });
+await new Promise((res) => server.stdout.once('data', res));
+
+const { chromium, devices } = loadPlaywright();
+const browser = await chromium.launch();
+const results = [];
+const pageErrors = [];
+
+async function newPage(name, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'de-DE', ...opts });
+  await ctx.addInitScript((url) => {
+    if (!localStorage.getItem('puzzlara.settings')) localStorage.setItem('puzzlara.settings', JSON.stringify({ serverUrl: url, musicVolume: 0, sfxVolume: 0 }));
+  }, `ws://localhost:${PORT}`);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(`${name}: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|ERR_CONNECTION/.test(m.text()) && pageErrors.push(`${name}: ${m.text()}`));
+  await page.goto(BASE);
+  await page.waitForSelector('.menu');
+  return page;
+}
+
+async function test(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    results.push(['✔', name, Date.now() - t0]);
+  } catch (e) {
+    results.push(['✘', name, Date.now() - t0, e.message.split('\n')[0]]);
+    await main?.screenshot({ path: `${OUT}/fail-${results.length}.png` }).catch(() => {});
+  }
+}
+const assert = (c, msg) => {
+  if (!c) throw new Error(msg);
+};
+const puzzleReady = (p) => p.waitForFunction(() => window.__puzzlaraPuzzle && !document.querySelector('.loading'), null, { timeout: 60000 });
+const closeTutorial = (p) => p.click('.tutorial .btn', { timeout: 1500 }).catch(() => {});
+
+let main;
+await test('Hauptmenü lädt', async () => {
+  main = await newPage('main');
+  await main.waitForTimeout(1500);
+  await main.screenshot({ path: `${OUT}/01-menu.png` });
+  assert(await main.isVisible('.logo'), 'logo missing');
+});
+
+await test('Kampagne: Level 1 mit der Maus lösen, Abschlussbild, Galerie, Fortschritt', async () => {
+  await main.click('.menu-play .btn:has-text("Kampagne")');
+  await main.waitForSelector('.level-card.current');
+  await main.screenshot({ path: `${OUT}/02-levels.png` });
+  await main.click('.level-card.current');
+  await puzzleReady(main);
+  await closeTutorial(main);
+  await main.screenshot({ path: `${OUT}/03-puzzle.png` });
+  // a human-like pace (the server rejects implausibly fast times)
+  await solveWithMouse(main, { stepDelay: 500 });
+  await main.waitForSelector('.complete-layer.show', { timeout: 5000 });
+  await main.waitForTimeout(1200);
+  await main.screenshot({ path: `${OUT}/04-complete.png` });
+  const state = await main.evaluate(() => ({ p: JSON.parse(localStorage.getItem('puzzlara.profile')), g: JSON.parse(localStorage.getItem('puzzlara.gallery')) }));
+  assert(state.p.maxUnlocked === 2, 'level 2 not unlocked');
+  assert(state.g.length === 1, 'gallery entry missing');
+  assert(state.p.achievements.first_puzzle, 'achievement missing');
+});
+
+await test('Export des Originalbilds (4K, ohne Puzzlelinien)', async () => {
+  const [dl] = await Promise.all([main.waitForEvent('download', { timeout: 60000 }), main.click('.complete-side button:has-text("Bild exportieren")')]);
+  const file = path.join(OUT, 'export.png');
+  await dl.saveAs(file);
+  const buf = fs.readFileSync(file);
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  assert(w === 3840 && h === 2560, `unexpected export size ${w}x${h}`);
+});
+
+await test('Online-Bestenliste hat den Eintrag', async () => {
+  await main.waitForTimeout(500);
+  const r = await (await fetch(`${BASE}api/leaderboard/level-1`)).json();
+  assert(Array.isArray(r) && r.length === 1, 'no online entry');
+});
+
+await test('Autosave & Weiterspielen', async () => {
+  await main.click('button:has-text("Nächstes Level")');
+  await puzzleReady(main);
+  await closeTutorial(main);
+  // move one piece, then leave
+  const job = await main.evaluate(() => {
+    const { model, view } = window.__puzzlaraPuzzle;
+    const g = [...model.groups.values()][0];
+    const [wx, wy] = model.pieceWorldCenter(g.pieces[0]);
+    const [sx, sy] = view.worldToScreen(wx, wy);
+    return { sx, sy, x: g.x, y: g.y, id: g.id };
+  });
+  await main.mouse.move(job.sx, job.sy);
+  await main.mouse.down();
+  await main.mouse.move(job.sx + 60, job.sy + 40, { steps: 4 });
+  await main.mouse.up();
+  await main.waitForTimeout(400);
+  await main.keyboard.press('Escape');
+  await main.click('.pause-menu button:has-text("Zum Menü")');
+  await main.reload();
+  await main.waitForSelector('.menu');
+  await main.click('.menu-play .btn:has-text("Weiterspielen")');
+  await puzzleReady(main);
+  const moved = await main.evaluate((id) => window.__puzzlaraPuzzle.model.groups.get(id), job.id);
+  assert(moved && Math.abs(moved.x - job.x) > 1, 'saved position not restored');
+  await main.keyboard.press('Escape');
+  await main.click('.pause-menu button:has-text("Zum Menü")');
+  await main.waitForSelector('.level-grid'); // campaign puzzles return to the level select
+  await main.click('.topbar .btn');
+});
+
+await test('KI-Duell (Schwer): Spieler gewinnt, KI puzzelt sichtbar mit', async () => {
+  await main.click('.tile:has-text("KI-Duell")');
+  await main.click('.card:has-text("Schwer")');
+  await main.click('.seg button:has-text("24")');
+  await main.click('button:has-text("Starten")');
+  await puzzleReady(main);
+  await main.waitForTimeout(6000);
+  const aiMoves = await main.evaluate(() => window.__puzzlaraPuzzle.ai.moves);
+  await main.screenshot({ path: `${OUT}/05-duel.png` });
+  assert(aiMoves > 0, 'AI did not move');
+  await solveWithMouse(main);
+  await main.waitForSelector('.complete-layer.show h1:has-text("gewonnen")', { timeout: 5000 });
+  await main.goto(BASE);
+});
+
+for (const [route, file] of [
+  ['challenges', '06-challenges'],
+  ['free', '07-free'],
+  ['gallery', '08-gallery'],
+  ['achievements', '09-achievements'],
+  ['leaderboards', '10-leaderboards'],
+  ['tables', '11-tables'],
+  ['settings', '12-settings'],
+  ['mp', '13-multiplayer'],
+]) {
+  await test(`Bildschirm: ${route}`, async () => {
+    await main.evaluate((r) => window.__puzzlara.app.go({ name: r }), route);
+    await main.waitForTimeout(route === 'free' || route === 'gallery' ? 2500 : 900);
+    await main.screenshot({ path: `${OUT}/${file}.png` });
+  });
+}
+
+for (const mode of ['coop', 'race']) {
+  await test(`Mehrspieler ${mode === 'coop' ? 'Koop' : 'Rennen'} mit zwei Browsern`, async () => {
+    const A = await newPage('A-' + mode);
+    const B = await newPage('B-' + mode);
+    for (const [p, n] of [[A, 'Anna'], [B, 'Ben']]) {
+      await p.click('.tile:has-text("Mehrspieler")');
+      await p.fill('.setting input', n);
+    }
+    if (mode === 'race') await A.click('.seg button:has-text("Rennen")');
+    await A.click('.card button:has-text("Raum erstellen")');
+    const code = (await A.textContent('.room-code', { timeout: 5000 })).trim();
+    await B.fill('input[placeholder="ABCD"]', code);
+    await B.click('.card button:has-text("Beitreten")');
+    await B.waitForSelector('.room-code');
+    await A.waitForFunction(() => document.querySelectorAll('.card .dot').length === 2);
+    await A.click('.seg button:has-text("48")');
+    await A.click('button:has-text("Spiel starten")');
+    await Promise.all([puzzleReady(A), puzzleReady(B)]);
+    await closeTutorial(A);
+    await closeTutorial(B);
+    if (mode === 'coop') {
+      await solveWithMouse(A, { stepDelay: 30 });
+      await B.waitForFunction(() => window.__puzzlaraPuzzle.model.isComplete(), null, { timeout: 10000 });
+      await A.screenshot({ path: `${OUT}/14-coop.png` });
+    } else {
+      await solveWithMouse(B);
+      await A.waitForSelector('.toast:has-text("gewinnt")', { timeout: 8000 });
+      await A.screenshot({ path: `${OUT}/15-race.png` });
+    }
+    await A.context().close();
+    await B.context().close();
+  });
+}
+
+await test('Smartphone-Ansicht (iPhone 13, Touch)', async () => {
+  const p = await newPage('phone', { ...devices['iPhone 13'], locale: 'de-DE' });
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: `${OUT}/16-phone-menu.png` });
+  await p.evaluate(() => window.__puzzlara.app.go({ name: 'puzzle', config: window.__puzzlara.levelConfig(25, false, true) }));
+  await puzzleReady(p);
+  await closeTutorial(p);
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: `${OUT}/17-phone-puzzle.png` });
+  await p.context().close();
+});
+
+await browser.close();
+server.kill();
+fs.rmSync(data, { recursive: true, force: true });
+
+console.log('\nPuzzlara E2E');
+for (const [ok, name, ms, err] of results) console.log(`${ok} ${name} (${(ms / 1000).toFixed(1)} s)${err ? '\n    ' + err : ''}`);
+if (pageErrors.length) console.log('\nBrowser errors:\n  ' + pageErrors.join('\n  '));
+const failed = results.filter((r) => r[0] === '✘').length + pageErrors.length;
+console.log(`\n${results.length - results.filter((r) => r[0] === '✘').length}/${results.length} passed, screenshots in e2e/out/`);
+process.exit(failed ? 1 : 0);

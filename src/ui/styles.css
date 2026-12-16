@@ -221,8 +221,15 @@ select option { background: var(--panel-solid); }
 
 /* ---------- responsive (phones) ---------- */
 @media (max-width: 820px) {
-  .menu { grid-template-columns: 1fr; padding: calc(20px + var(--safe-top)) 16px calc(20px + var(--safe-bottom)); gap: 18px; align-items: start; }
+  .menu { grid-template-columns: minmax(0, 1fr); padding: calc(20px + var(--safe-top)) 16px calc(20px + var(--safe-bottom)); gap: 18px; align-items: start; }
   .profile-card { margin-top: 16px; }
+  .menu > div { min-width: 0; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile { padding: 12px; min-height: 76px; }
+  .tile .tt { font-size: 14.5px; overflow-wrap: anywhere; hyphens: auto; }
+  .menu-play { flex-wrap: wrap; }
+  .btn.big { padding: 14px 18px; font-size: 16px; }
+  .logo { font-size: 52px; }
   .ls-wrap { grid-template-columns: 1fr; padding: 0 10px; }
   .chapters { flex-direction: row; overflow-x: auto; max-height: none; }
   .chapter { flex: 0 0 auto; }
@@ -256,6 +263,8 @@ input[type='range'] { accent-color: var(--accent); width: 200px; max-width: 50vw
 .gitem .gactions { display: flex; gap: 6px; padding: 0 10px 10px; flex-wrap: wrap; }
 .viewer { max-width: min(92vw, 1400px); }
 .viewer img { width: 100%; border-radius: 12px; display: block; max-height: 72vh; object-fit: contain; background: #000; }
-.puzzle.has-duel .boxes { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
-.puzzle.has-duel .box-drawer { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
+@media (min-width: 821px) {
+  .puzzle.has-duel .boxes { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
+  .puzzle.has-duel .box-drawer { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
+}
 @media (max-height: 640px) { .puzzle.has-duel .boxes { flex-direction: row; right: 12px; } .box-slot { width: 60px; height: 60px; } }

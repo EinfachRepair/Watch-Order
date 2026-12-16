@@ -1,6 +1,6 @@
 /** Personal gallery of completed pictures. Motif pictures are re-rendered on demand at any resolution. */
 import { store, blobDelete } from './storage';
-import type { PuzzleSource, PuzzleMode } from './config';
+import { sourceId, type PuzzleSource, type PuzzleMode } from './config';
 
 export interface GalleryEntry {
   id: string;
@@ -19,8 +19,8 @@ export function galleryEntries(): GalleryEntry[] {
 
 export function addToGallery(e: Omit<GalleryEntry, 'id' | 'solvedAt'>): GalleryEntry {
   const list = galleryEntries();
-  const key = e.source.kind === 'motif' ? `${e.source.motif}:${e.source.seed}` : e.source.blobKey;
-  const existing = list.find((x) => (x.source.kind === 'motif' ? `${x.source.motif}:${x.source.seed}` : (x.source as { blobKey: string }).blobKey) === key);
+  const key = sourceId(e.source);
+  const existing = list.find((x) => sourceId(x.source) === key);
   if (existing) {
     existing.seconds = Math.min(existing.seconds, e.seconds);
     existing.solvedAt = Date.now();

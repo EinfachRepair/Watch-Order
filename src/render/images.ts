@@ -3,7 +3,7 @@ import { renderMotif } from '../art/index';
 import { ART_ASPECT } from '../art/catalog';
 import { type AnyCanvas, makeCanvas, ctx2d } from '../art/kit';
 import { blobGet } from '../core/storage';
-import type { PuzzleSource } from '../core/config';
+import { sourceId, type PuzzleSource } from '../core/config';
 
 let worker: Worker | null = null;
 let workerBroken = false;
@@ -72,7 +72,7 @@ export async function loadPuzzleImage(source: PuzzleSource, maxDim: number): Pro
     const h = Math.round(w / ART_ASPECT);
     return renderMotifAsync(source.motif, source.seed, w, h);
   }
-  const blob = await blobGet(source.blobKey);
+  const blob = source.kind === 'pack' ? await (await fetch(source.url)).blob() : await blobGet(source.blobKey);
   if (!blob) throw new Error('image missing');
   const bmp = await createImageBitmap(blob);
   const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
@@ -87,7 +87,7 @@ const thumbQueue: { key: string; source: PuzzleSource; w: number; resolve: (url:
 let thumbBusy = false;
 
 function sourceKey(s: PuzzleSource, w: number): string {
-  return s.kind === 'motif' ? `${s.motif}:${s.seed}:${w}` : `${s.blobKey}:${w}`;
+  return `${sourceId(s)}:${w}`;
 }
 
 export function thumbnail(source: PuzzleSource, w = 320): Promise<string> {

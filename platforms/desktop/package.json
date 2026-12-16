@@ -1,0 +1,32 @@
+{
+  "name": "puzzlara-desktop",
+  "productName": "Puzzlara",
+  "version": "1.0.0",
+  "description": "Puzzlara – Jigsaw Worlds (Windows, macOS, Linux / Steam)",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "prepare-web": "node ../../tools/copy-web.mjs app",
+    "start": "npm run prepare-web && electron .",
+    "dist": "npm run prepare-web && electron-builder --publish never",
+    "dist:steam": "npm run prepare-web && electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "optionalDependencies": {
+    "steamworks.js": "^0.4.0"
+  },
+  "build": {
+    "appId": "com.puzzlara.game",
+    "productName": "Puzzlara",
+    "files": ["main.cjs", "preload.cjs", "app/**/*"],
+    "extraFiles": [{ "from": "steam_appid.txt", "to": "steam_appid.txt", "filter": ["**/*"] }],
+    "directories": { "output": "release" },
+    "win": { "target": ["nsis", "dir"], "icon": "build/icon.png" },
+    "mac": { "target": ["dmg"], "category": "public.app-category.puzzle-games", "icon": "build/icon.png" },
+    "linux": { "target": ["AppImage", "dir"], "category": "Game", "icon": "build/icon.png" },
+    "asarUnpack": ["node_modules/steamworks.js/**"]
+  }
+}

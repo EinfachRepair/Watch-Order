@@ -5,7 +5,20 @@ import { MOTIF_BY_ID } from '../art/catalog';
 
 export type PuzzleSource =
   | { kind: 'motif'; motif: string; seed: number }
-  | { kind: 'custom'; blobKey: string; aspect: number; name: string };
+  | { kind: 'custom'; blobKey: string; aspect: number; name: string }
+  /** picture from a licensed content pack (public/packs) */
+  | { kind: 'pack'; pack: string; url: string; aspect: number; name: string };
+
+/** Stable identity of a picture (used for gallery de-duplication, thumbnails and save slots). */
+export function sourceId(s: PuzzleSource): string {
+  if (s.kind === 'motif') return `${s.motif}:${s.seed}`;
+  if (s.kind === 'custom') return s.blobKey;
+  return `pack:${s.pack}:${s.url}`;
+}
+
+export function sourceAspect(s: PuzzleSource): number {
+  return s.kind === 'motif' ? 1.5 : s.aspect;
+}
 
 export type PuzzleMode = 'level' | 'daily' | 'weekend' | 'free' | 'duel' | 'mp' | 'gallery';
 
@@ -58,6 +71,6 @@ export function levelConfig(level: number, relaxed: boolean, allowRotation: bool
 }
 
 export function motifTitle(cfg: PuzzleConfig, lang: 'de' | 'en'): string {
-  if (cfg.source.kind === 'custom') return cfg.source.name;
+  if (cfg.source.kind !== 'motif') return cfg.source.name;
   return MOTIF_BY_ID[cfg.source.motif]?.name[lang] ?? cfg.source.motif;
 }

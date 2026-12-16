@@ -3,7 +3,7 @@ import { app, type Screen, pageScreen } from '../app';
 import { t, lang, fmtTime } from '../../core/i18n';
 import { getProfile, dateKey } from '../../core/profile';
 import { dailyConfig, weekendConfig, isWeekend, msUntilWeekend, weekKey } from '../../core/challenges';
-import type { PuzzleConfig, PuzzleSource } from '../../core/config';
+import { sourceId, type PuzzleConfig, type PuzzleSource } from '../../core/config';
 import { settings, updateSettings } from '../../core/settings';
 import { store, blobPut } from '../../core/storage';
 import { thumbnail, prepareCustomImage } from '../../render/images';
@@ -15,6 +15,7 @@ import { hashString } from '../../core/rng';
 import type { AIDifficulty } from '../../core/ai';
 import { MpSession, serverUrl, setActiveSession, playerName, type MpMode } from '../../net/multiplayer';
 import { nativeBridge } from '../../platform/platform';
+import { loadPacks, packSource } from '../../core/packs';
 
 function seg<T extends string | number>(options: [T, string][], value: T, onChange: (v: T) => void): HTMLElement {
   const el = h('div', { class: 'seg wrap', role: 'radiogroup' });
@@ -49,7 +50,7 @@ function freeConfig(source: PuzzleSource, count: number, rotation: boolean, rela
   const tt = timeTargets(g.cols * g.rows, rotation);
   const seed = randomSeed();
   return {
-    id: `${mode}-${source.kind === 'motif' ? source.motif + '-' + source.seed : source.blobKey}-${g.cols}x${g.rows}${rotation ? 'r' : ''}`,
+    id: `${mode}-${sourceId(source).replace(/[^\w-]+/g, '_')}-${g.cols}x${g.rows}${rotation ? 'r' : ''}`,
     mode,
     source,
     cols: g.cols,
@@ -238,6 +239,22 @@ export function freeScreen(): Screen {
   renderCats();
   renderGrid();
 
+  // licensed picture packs (optional content)
+  const packsEl = h('div', { class: 'col' });
+  void loadPacks().then((packs) => {
+    if (!alive) return;
+    for (const pack of packs) {
+      const g = h('div', { class: 'gallery-grid' });
+      for (const img of pack.images) {
+        const src = packSource(pack, img, lang());
+        const it = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv(src, 360), h('div', { class: 'gmeta' }, img.title[lang()], h('div', { class: 'muted small' }, `© ${img.author} · ${img.license}`)));
+        it.addEventListener('click', () => go(src, src.kind === 'pack' ? src.aspect : ART_ASPECT));
+        g.appendChild(it);
+      }
+      packsEl.append(h('h3', { style: 'margin:8px 0 0' }, '📦 ', pack.name[lang()]), g);
+    }
+  });
+
   const recent = store.get<{ blobKey: string; aspect: number; name: string }[]>('customImages', []);
   const recentRow = h('div', { class: 'gallery-grid' });
   for (const r of recent.slice(0, 8)) {
@@ -259,6 +276,7 @@ export function freeScreen(): Screen {
     h('div', { class: 'row between wrap' }, h('h3', { style: 'margin:0' }, t('free.motif')), h('button', { class: 'btn', onclick: () => { const m = MOTIFS[Math.floor(Math.random() * MOTIFS.length)]; go({ kind: 'motif', motif: m.id, seed: randomSeed() }, ART_ASPECT); } }, '🎲 ', t('free.random'))),
     catBar,
     grid,
+    packsEl,
   );
   return { el: pageScreen(t('free.title'), body), destroy: () => { alive = false; void alive; } };
 }
