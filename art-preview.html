@@ -1,0 +1,24 @@
+<!doctype html><html><body style="margin:0;background:#111;color:#eee;font:12px sans-serif">
+<div id="out" style="display:flex;flex-wrap:wrap;gap:6px;padding:6px"></div>
+<script type="module">
+import { renderMotif, GENERATORS } from './src/art/index.ts';
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 600), H = Math.round(W / 1.5);
+const ids = q.get('ids') ? q.get('ids').split(',') : Object.keys(GENERATORS);
+const seeds = (q.get('seeds') || '1').split(',').map(Number);
+const out = document.getElementById('out');
+const times = [];
+for (const id of ids) for (const s of seeds) {
+  const t0 = performance.now();
+  const cv = renderMotif(id, s, W, H);
+  const dt = performance.now() - t0;
+  times.push(id + ':' + dt.toFixed(0));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  c.getContext('2d').drawImage(cv, 0, 0);
+  c.style.width = (q.get('dw') || 400) + 'px';
+  const d = document.createElement('div'); d.append(c, document.createTextNode(` ${id} #${s} ${dt.toFixed(0)}ms`));
+  d.style.width = (q.get('dw') || 400) + 'px';
+  out.append(d);
+}
+window.__done = times.join(' ');
+</script></body></html>
