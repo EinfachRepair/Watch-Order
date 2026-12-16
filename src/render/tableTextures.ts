@@ -25,7 +25,13 @@ export const TABLES: TableDef[] = [
 const cache = new Map<string, AnyCanvas>();
 
 /** Tileable value via 4-corner blending of a noise function. */
-function tileable(size: number, f: (x: number, y: number) => number): Float32Array {
+const DESIGN = 512;
+const RES = 1024;
+const K = RES / DESIGN;
+
+function tileable(_size: number, fn: (x: number, y: number) => number): Float32Array {
+  const size = RES;
+  const f = (x: number, y: number) => fn(x / K, y / K);
   const out = new Float32Array(size * size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -41,12 +47,13 @@ function tileable(size: number, f: (x: number, y: number) => number): Float32Arr
   return out;
 }
 
-function fromField(size: number, field: Float32Array, color: (t: number, x: number, y: number) => RGB): AnyCanvas {
+function fromField(_size: number, field: Float32Array, color: (t: number, x: number, y: number) => RGB): AnyCanvas {
+  const size = RES;
   const c = makeCanvas(size, size);
   const ctx = ctx2d(c);
   const img = ctx.createImageData(size, size);
   for (let i = 0; i < size * size; i++) {
-    const col = color(field[i], i % size, Math.floor(i / size));
+    const col = color(field[i], (i % size) / K, Math.floor(i / size) / K);
     img.data[i * 4] = col[0];
     img.data[i * 4 + 1] = col[1];
     img.data[i * 4 + 2] = col[2];
@@ -59,7 +66,7 @@ function fromField(size: number, field: Float32Array, color: (t: number, x: numb
 export function tableTexture(id: string): AnyCanvas {
   const hit = cache.get(id);
   if (hit) return hit;
-  const size = 512;
+  const size = DESIGN;
   const rng = new Rng(id.length * 977 + id.charCodeAt(0));
   const n = new Noise2D(rng);
   let tex: AnyCanvas;
@@ -72,7 +79,8 @@ export function tableTexture(id: string): AnyCanvas {
     });
     return fromField(size, f, (t, x, y) => {
       let col = mix(dark, light, 0.5 + t * 0.45);
-      if (y % s < 2) col = mix(col, [0, 0, 0], 0.45);
+      const gap = y % s;
+      if (gap < 1.4) col = mix(col, [0, 0, 0], 0.5 - gap * 0.18);
       const fine = n.noise(x / 2, y / 40) * 0.06;
       return mix(col, fine > 0 ? [255, 240, 220] : [0, 0, 0], Math.abs(fine));
     });

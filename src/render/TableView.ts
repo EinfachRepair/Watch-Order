@@ -5,7 +5,7 @@
 import type { PuzzleModel, DropResult, Group } from '../core/puzzle';
 import { type PieceAtlas, atlasSlot } from './pieceAtlas';
 import { tableTexture } from './tableTextures';
-import { makeCanvas, ctx2d } from '../art/kit';
+import { makeCanvas, ctx2d, type AnyCanvas } from '../art/kit';
 
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
@@ -49,6 +49,43 @@ interface Drag {
   startY: number;
   t0: number;
   moved: boolean;
+}
+
+interface MipLevel {
+  pages: CanvasImageSource[];
+  shadowPages: CanvasImageSource[];
+  res: number;
+  shadowRes: number;
+}
+
+/** Downscaled copies of the atlas pages, shared by all views of the same atlas. */
+const mipCache = new WeakMap<PieceAtlas, MipLevel[]>();
+
+function halve(src: CanvasImageSource & { width: number; height: number }): AnyCanvas {
+  const c = makeCanvas(Math.max(1, Math.ceil(src.width / 2)), Math.max(1, Math.ceil(src.height / 2)));
+  const x = ctx2d(c);
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+function mipLevel(a: PieceAtlas, k: number): MipLevel {
+  let levels = mipCache.get(a);
+  if (!levels) {
+    levels = [{ pages: a.pages as CanvasImageSource[], shadowPages: a.shadowPages as CanvasImageSource[], res: a.res, shadowRes: a.shadowRes }];
+    mipCache.set(a, levels);
+  }
+  while (levels.length <= k) {
+    const prev = levels[levels.length - 1];
+    levels.push({
+      pages: prev.pages.map((p) => halve(p as AnyCanvas) as CanvasImageSource),
+      shadowPages: prev.shadowPages.map((p) => halve(p as AnyCanvas) as CanvasImageSource),
+      res: prev.res / 2,
+      shadowRes: prev.shadowRes / 2,
+    });
+  }
+  return levels[k];
 }
 
 export interface RemoteCursor {
@@ -266,12 +303,13 @@ export class TableView {
     const a = this.atlas;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = s > 1.2 ? 'low' : 'high';
+    ctx.imageSmoothingQuality = 'low';
 
     // table surface (moves with the camera)
     const pat = this.tableRepeatPattern();
     if (pat) {
-      const texScale = Math.max(0.4, (m.width / 2048) * 1.4);
+      // texture is 1024px for a 512-unit design tile; never magnify it beyond ~1.6 texel/px
+      const texScale = Math.min(Math.max(0.4, (m.width / 2048) * 1.4) * 0.5, 1.6 / (s * dpr));
       pat.setTransform(new DOMMatrix([s * dpr * texScale, 0, 0, s * dpr * texScale, camX * dpr, camY * dpr]));
       ctx.fillStyle = pat;
     } else ctx.fillStyle = '#6b4a2c';
@@ -310,6 +348,9 @@ export class TableView {
     const vw = this.cssW;
     const vh = this.cssH;
     const marginW = a.cellW * s;
+    // pick a mip level that keeps roughly one texel per device pixel
+    const texelsPerPx = a.res / (s * dpr);
+    const mip = mipLevel(a, Math.max(0, Math.min(3, Math.floor(Math.log2(texelsPerPx)))));
     for (const g of groups) {
       let tx = 0;
       let ty = 0;
@@ -350,7 +391,7 @@ export class TableView {
           const slot = atlasSlot(a, p);
           const col = p % m.cols;
           const row = Math.floor(p / m.cols);
-          ctx.drawImage(a.shadowPages[slot.page] as CanvasImageSource, slot.x * a.shadowRes, slot.y * a.shadowRes, a.cellW * a.shadowRes, a.cellH * a.shadowRes, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
+          ctx.drawImage(mip.shadowPages[slot.page], slot.x * mip.shadowRes, slot.y * mip.shadowRes, a.cellW * mip.shadowRes, a.cellH * mip.shadowRes, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
         }
         ctx.globalAlpha = 1;
       }
@@ -370,7 +411,7 @@ export class TableView {
         const slot = atlasSlot(a, p);
         const col = p % m.cols;
         const row = Math.floor(p / m.cols);
-        ctx.drawImage(a.pages[slot.page] as CanvasImageSource, slot.x * a.res, slot.y * a.res, a.cellW * a.res, a.cellH * a.res, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
+        ctx.drawImage(mip.pages[slot.page], slot.x * mip.res, slot.y * mip.res, a.cellW * mip.res, a.cellH * mip.res, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
       }
       if (remoteHeld.has(g.id)) {
         const cur = [...this.cursors.values()].find((c) => c.holding === g.id);

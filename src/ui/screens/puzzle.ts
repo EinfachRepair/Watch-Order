@@ -117,6 +117,16 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     boxesEl.appendChild(slot);
   }
   if (coop) boxesEl.style.display = 'none';
+  // highlight the box under the pointer while a piece is dragged
+  root.addEventListener('pointermove', (e) => {
+    if (!view || view.heldGroup < 0) {
+      for (const s of boxSlots) s.classList.remove('hot');
+      return;
+    }
+    const b = boxAt(e.clientX, e.clientY);
+    boxSlots.forEach((s, i) => s.classList.toggle('hot', i === b));
+  });
+  root.addEventListener('pointerup', () => boxSlots.forEach((s) => s.classList.remove('hot')));
 
   function boxAt(x: number, y: number): number | null {
     if (boxesEl.style.display === 'none') return null;
@@ -741,6 +751,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       });
       ai = new AIPlayer(aiModel, feats, cfg.duel, cfg.seed);
       root.appendChild(duelPanel);
+      root.classList.add('has-duel');
       aiView = new TableView(aiModel, atlas, { interactive: false, reducedMotion: true });
       aiView.mount(duelView);
       aiView.setTable(cfg.table ?? settings().table);

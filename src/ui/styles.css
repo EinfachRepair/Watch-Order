@@ -256,3 +256,6 @@ input[type='range'] { accent-color: var(--accent); width: 200px; max-width: 50vw
 .gitem .gactions { display: flex; gap: 6px; padding: 0 10px 10px; flex-wrap: wrap; }
 .viewer { max-width: min(92vw, 1400px); }
 .viewer img { width: 100%; border-radius: 12px; display: block; max-height: 72vh; object-fit: contain; background: #000; }
+.puzzle.has-duel .boxes { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
+.puzzle.has-duel .box-drawer { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
+@media (max-height: 640px) { .puzzle.has-duel .boxes { flex-direction: row; right: 12px; } .box-slot { width: 60px; height: 60px; } }
