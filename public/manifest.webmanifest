@@ -1,0 +1,10 @@
+{
+  "name": "Puzzlara – Jigsaw Worlds",
+  "short_name": "Puzzlara",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#12141c",
+  "theme_color": "#12141c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

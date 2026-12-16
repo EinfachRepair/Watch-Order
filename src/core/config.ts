@@ -1,0 +1,63 @@
+import type { AIDifficulty } from './ai';
+import type { CategoryId } from '../art/catalog';
+import { getLevel, timeTargets, type LevelSpec } from './levels';
+import { MOTIF_BY_ID } from '../art/catalog';
+
+export type PuzzleSource =
+  | { kind: 'motif'; motif: string; seed: number }
+  | { kind: 'custom'; blobKey: string; aspect: number; name: string };
+
+export type PuzzleMode = 'level' | 'daily' | 'weekend' | 'free' | 'duel' | 'mp' | 'gallery';
+
+/** Everything needed to set up a puzzle table, independent of how it was started. */
+export interface PuzzleConfig {
+  id: string;
+  mode: PuzzleMode;
+  source: PuzzleSource;
+  cols: number;
+  rows: number;
+  rotation: boolean;
+  scatter: LevelSpec['scatter'];
+  shapeVariance: number;
+  /** seed for the cut and the scatter layout */
+  seed: number;
+  parTime: number;
+  goldTime: number;
+  relaxed: boolean;
+  level?: number;
+  category?: CategoryId;
+  duel?: AIDifficulty;
+  dailyKey?: string;
+  weekendKey?: string;
+  weekendStage?: number;
+  leaderboard?: string;
+  table?: string;
+}
+
+export function levelConfig(level: number, relaxed: boolean, allowRotation: boolean): PuzzleConfig {
+  const s = getLevel(level);
+  const rotation = s.rotation && allowRotation;
+  const tt = timeTargets(s.pieces, rotation);
+  return {
+    id: `level-${level}${relaxed ? '-r' : ''}`,
+    mode: 'level',
+    source: { kind: 'motif', motif: s.motif, seed: s.seed },
+    cols: s.cols,
+    rows: s.rows,
+    rotation,
+    scatter: s.scatter,
+    shapeVariance: s.shapeVariance,
+    seed: s.seed ^ 0x5eed,
+    parTime: tt.par,
+    goldTime: tt.gold,
+    relaxed,
+    level,
+    category: s.category,
+    leaderboard: `level-${level}`,
+  };
+}
+
+export function motifTitle(cfg: PuzzleConfig, lang: 'de' | 'en'): string {
+  if (cfg.source.kind === 'custom') return cfg.source.name;
+  return MOTIF_BY_ID[cfg.source.motif]?.name[lang] ?? cfg.source.motif;
+}
