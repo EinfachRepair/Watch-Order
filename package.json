@@ -15,6 +15,8 @@
     "assets:check": "node tools/check-assets.mjs"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
     "typescript": "^5.6.0",
     "vite": "^5.4.0",
     "vitest": "^2.1.0"

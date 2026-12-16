@@ -24,8 +24,7 @@ npm run e2e
    setzen.
 
 Store-Checkliste: Capsule-Grafiken (aus den Motiven exportierbar, 8K-Export), Trailer, Altersfreigabe
-(USK 0 / PEGI 3 – keine Gewalt, keine In-App-Käufe mit Echtgeld), Steam Deck: Touchscreen-Bedienung und große Schaltflächen (für reine Controller-Steuerung ein
-Steam-Input-Layout mit Maus-Emulation hinterlegen).
+(USK 0 / PEGI 3 – keine Gewalt, keine In-App-Käufe mit Echtgeld), Steam Deck: Touchscreen-Bedienung und große Schaltflächen.
 
 ## Android (Google Play)
 

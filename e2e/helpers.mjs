@@ -24,7 +24,8 @@ export async function solveWithMouse(page, { maxDrags = 4000, stepDelay = 0 } = 
       if (model.isComplete()) return { done: true };
       const rect = view.canvas.getBoundingClientRect();
       const inView = (x, y) => x > 20 && y > 20 && x < rect.width - 20 && y < rect.height - 20 && document.elementFromPoint(rect.left + x, rect.top + y) === view.canvas;
-      const targetFree = (x, y) => inView(x, y);
+      // drags continue over overlays (window listeners), so the target only has to be on screen
+      const targetFree = (x, y) => x > 0 && y > 0 && x < rect.width && y < rect.height;
       // candidate: a free group whose first piece is visible and on top
       const groups = [...model.groups.values()].filter((g) => !g.locked && g.box < 0).sort((a, b) => b.z - a.z);
       for (const g of groups) {

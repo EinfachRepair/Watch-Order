@@ -268,3 +268,6 @@ input[type='range'] { accent-color: var(--accent); width: 200px; max-width: 50vw
   .puzzle.has-duel .box-drawer { top: auto; bottom: calc(96px + var(--safe-bottom)); transform: none; }
 }
 @media (max-height: 640px) { .puzzle.has-duel .boxes { flex-direction: row; right: 12px; } .box-slot { width: 60px; height: 60px; } }
+
+.tutorial { pointer-events: none; }
+.tutorial .btn { pointer-events: auto; }
