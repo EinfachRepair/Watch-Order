@@ -72,7 +72,7 @@ for (const id of index.packs ?? []) {
 }
 
 // --- media files anywhere in the shipped tree
-for (const f of [...walk(path.join(root, 'public')), ...walk(path.join(root, 'src'))]) {
+for (const f of [...walk(path.join(root, 'public')), ...walk(path.join(root, 'src')), ...walk(path.join(root, 'platforms', 'desktop', 'build')), ...walk(path.join(root, 'platforms', 'mobile', 'resources'))]) {
   const r = rel(f);
   if (!MEDIA.test(r)) continue;
   if (!packFiles.has(r) && !listed.has(r)) errors.push(`${r}: media file without licence record (add it to a pack or ASSETS.md)`);

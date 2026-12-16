@@ -26,3 +26,5 @@ Puzzlara liefert **keine fremden Bild-, Audio- oder Schriftdateien** aus.
 | --- | --- | --- | --- |
 | public/icon-192.png | LicenseRef-OwnWork | Puzzlara-Projekt | gerendert aus public/icon.svg (tools/make-icons.mjs) |
 | public/icon-512.png | LicenseRef-OwnWork | Puzzlara-Projekt | gerendert aus public/icon.svg (tools/make-icons.mjs) |
+| platforms/desktop/build/icon.png | LicenseRef-OwnWork | Puzzlara-Projekt | gerendert aus public/icon.svg (tools/make-icons.mjs) |
+| platforms/mobile/resources/icon.png | LicenseRef-OwnWork | Puzzlara-Projekt | gerendert aus public/icon.svg (tools/make-icons.mjs) |
