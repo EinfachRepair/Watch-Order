@@ -4,6 +4,9 @@
  */
 export type Sfx = 'pick' | 'drop' | 'snap' | 'lock' | 'rotate' | 'complete' | 'ui' | 'achievement' | 'lose' | 'box' | 'hint' | 'coin';
 
+/** Background music sits ~4 dB under the interaction sounds at equal slider positions. */
+const MUSIC_TRIM = 0.6;
+
 export class AudioEngine {
   private ctx: BaseAudioContext | null = null;
   private master!: GainNode;
@@ -44,7 +47,7 @@ export class AudioEngine {
     this.sfxGain.gain.value = this.sfxVol;
     this.sfxGain.connect(this.master);
     this.musicGain = ctx.createGain();
-    this.musicGain.gain.value = this.musicVol;
+    this.musicGain.gain.value = this.musicVol * MUSIC_TRIM;
     this.musicGain.connect(this.master);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.impulse(3.2, 2.4);
@@ -75,7 +78,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.sfxGain.gain.setTargetAtTime(sfx, t, 0.05);
-    this.musicGain.gain.setTargetAtTime(music, t, 0.3);
+    this.musicGain.gain.setTargetAtTime(music * MUSIC_TRIM, t, 0.3);
   }
 
   private noise(t: number, dur: number, type: BiquadFilterType, freq: number, q: number, gain: number, dest: AudioNode = this.sfxGain): void {

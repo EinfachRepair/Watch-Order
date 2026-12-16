@@ -11,6 +11,7 @@ import * as A from './gen-animals';
 import * as C from './gen-cities';
 import * as F from './gen-fantasy-space';
 import * as O from './gen-ocean-art';
+import * as X from './gen-extra';
 
 export type Generator = (c: Ctx, W: number, H: number, rng: Rng) => void;
 
@@ -55,6 +56,23 @@ export const GENERATORS: Record<string, Generator> = {
   'low-poly': O.lowPoly,
   'marble-swirl': O.marbleSwirl,
   bauhaus: O.bauhaus,
+  fjord: X.fjord,
+  'rice-terraces': X.riceTerraces,
+  'lavender-field': X.lavenderField,
+  waterfall: X.waterfall,
+  sunflowers: X.sunflowers,
+  thunderstorm: X.thunderstorm,
+  'hot-air-balloons': X.hotAirBalloons,
+  flamingos: X.flamingos,
+  'peacock-feathers': X.peacockFeathers,
+  'old-town': X.oldTownRooftops,
+  'lantern-festival': X.lanternFestival,
+  'mushroom-forest': X.mushroomForest,
+  airships: X.airships,
+  'black-hole': X.blackHole,
+  'alien-world': X.alienWorld,
+  sailboats: X.sailboats,
+  'truchet-tiles': X.truchetTiles,
 };
 
 export function hasGenerator(id: string): boolean {

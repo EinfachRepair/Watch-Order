@@ -44,16 +44,23 @@ export const MOTIFS: MotifDef[] = [
   { id: 'desert-dunes', category: 'landscape', name: { de: 'Wüstendünen', en: 'Desert Dunes' } },
   { id: 'canyon', category: 'landscape', name: { de: 'Canyon', en: 'Canyon' } },
   { id: 'winter-valley', category: 'landscape', name: { de: 'Wintertal', en: 'Winter Valley' } },
+  { id: 'fjord', category: 'landscape', name: { de: 'Fjord', en: 'Fjord' } },
+  { id: 'rice-terraces', category: 'landscape', name: { de: 'Reisterrassen', en: 'Rice Terraces' } },
 
   { id: 'forest-rays', category: 'nature', name: { de: 'Lichtwald', en: 'Forest Light' } },
   { id: 'flower-meadow', category: 'nature', name: { de: 'Blumenwiese', en: 'Flower Meadow' } },
   { id: 'autumn-lane', category: 'nature', name: { de: 'Herbstallee', en: 'Autumn Lane' } },
   { id: 'cherry-blossom', category: 'nature', name: { de: 'Kirschblüte', en: 'Cherry Blossom' } },
+  { id: 'lavender-field', category: 'nature', name: { de: 'Lavendelfeld', en: 'Lavender Field' } },
+  { id: 'waterfall', category: 'nature', name: { de: 'Wasserfall', en: 'Waterfall' } },
+  { id: 'sunflowers', category: 'nature', name: { de: 'Sonnenblumen', en: 'Sunflowers' } },
 
   { id: 'sunset-clouds', category: 'sky', name: { de: 'Abendwolken', en: 'Sunset Clouds' } },
   { id: 'aurora', category: 'sky', name: { de: 'Polarlicht', en: 'Aurora' } },
   { id: 'milky-way', category: 'sky', name: { de: 'Milchstraße', en: 'Milky Way' } },
   { id: 'cloud-sea', category: 'sky', name: { de: 'Wolkenmeer', en: 'Sea of Clouds' } },
+  { id: 'thunderstorm', category: 'sky', name: { de: 'Gewitter', en: 'Thunderstorm' } },
+  { id: 'hot-air-balloons', category: 'sky', name: { de: 'Heißluftballons', en: 'Hot Air Balloons' } },
 
   { id: 'koi-pond', category: 'animals', name: { de: 'Koi-Teich', en: 'Koi Pond' } },
   { id: 'butterflies', category: 'animals', name: { de: 'Schmetterlinge', en: 'Butterflies' } },
@@ -61,32 +68,42 @@ export const MOTIFS: MotifDef[] = [
   { id: 'bird-flock', category: 'animals', name: { de: 'Vogelschwarm', en: 'Bird Flock' } },
   { id: 'whale-depths', category: 'animals', name: { de: 'Wal in der Tiefe', en: 'Whale Depths' } },
   { id: 'tropical-fish', category: 'animals', name: { de: 'Tropenfische', en: 'Tropical Fish' } },
+  { id: 'flamingos', category: 'animals', name: { de: 'Flamingos', en: 'Flamingos' } },
+  { id: 'peacock-feathers', category: 'animals', name: { de: 'Pfauenfedern', en: 'Peacock Feathers' } },
 
   { id: 'night-skyline', category: 'cities', name: { de: 'Skyline bei Nacht', en: 'Night Skyline' } },
   { id: 'neon-city', category: 'cities', name: { de: 'Neonstadt', en: 'Neon City' } },
   { id: 'harbor-town', category: 'cities', name: { de: 'Hafenstädtchen', en: 'Harbor Town' } },
   { id: 'sunset-skyline', category: 'cities', name: { de: 'Stadt im Abendrot', en: 'Sunset City' } },
+  { id: 'old-town', category: 'cities', name: { de: 'Altstadtdächer', en: 'Old Town Rooftops' } },
+  { id: 'lantern-festival', category: 'cities', name: { de: 'Laternenfest', en: 'Lantern Festival' } },
 
   { id: 'floating-islands', category: 'fantasy', name: { de: 'Schwebende Inseln', en: 'Floating Islands' } },
   { id: 'moon-castle', category: 'fantasy', name: { de: 'Mondschloss', en: 'Moon Castle' } },
   { id: 'crystal-cave', category: 'fantasy', name: { de: 'Kristallhöhle', en: 'Crystal Cave' } },
   { id: 'glow-forest', category: 'fantasy', name: { de: 'Leuchtwald', en: 'Glowing Forest' } },
+  { id: 'mushroom-forest', category: 'fantasy', name: { de: 'Pilzwald', en: 'Mushroom Forest' } },
+  { id: 'airships', category: 'fantasy', name: { de: 'Luftschiffe', en: 'Airships' } },
 
   { id: 'nebula', category: 'space', name: { de: 'Nebel', en: 'Nebula' } },
   { id: 'ringed-planet', category: 'space', name: { de: 'Ringplanet', en: 'Ringed Planet' } },
   { id: 'galaxy', category: 'space', name: { de: 'Spiralgalaxie', en: 'Spiral Galaxy' } },
   { id: 'planet-sunrise', category: 'space', name: { de: 'Planetenaufgang', en: 'Planet Rise' } },
+  { id: 'black-hole', category: 'space', name: { de: 'Schwarzes Loch', en: 'Black Hole' } },
+  { id: 'alien-world', category: 'space', name: { de: 'Fremde Welt', en: 'Alien World' } },
 
   { id: 'coral-reef', category: 'ocean', name: { de: 'Korallenriff', en: 'Coral Reef' } },
   { id: 'lighthouse', category: 'ocean', name: { de: 'Leuchtturm', en: 'Lighthouse' } },
   { id: 'tropical-beach', category: 'ocean', name: { de: 'Traumstrand', en: 'Tropical Beach' } },
   { id: 'ocean-waves', category: 'ocean', name: { de: 'Wellen', en: 'Ocean Waves' } },
+  { id: 'sailboats', category: 'ocean', name: { de: 'Segelregatta', en: 'Sailing Regatta' } },
 
   { id: 'mandala', category: 'art', name: { de: 'Mandala', en: 'Mandala' } },
   { id: 'stained-glass', category: 'art', name: { de: 'Buntglas', en: 'Stained Glass' } },
   { id: 'low-poly', category: 'art', name: { de: 'Low Poly', en: 'Low Poly' } },
   { id: 'marble-swirl', category: 'art', name: { de: 'Marmorierung', en: 'Marbling' } },
   { id: 'bauhaus', category: 'art', name: { de: 'Formenspiel', en: 'Bauhaus Shapes' } },
+  { id: 'truchet-tiles', category: 'art', name: { de: 'Fliesenmuster', en: 'Tile Pattern' } },
 ];
 
 export const MOTIF_BY_ID: Record<string, MotifDef> = Object.fromEntries(MOTIFS.map((m) => [m.id, m]));
