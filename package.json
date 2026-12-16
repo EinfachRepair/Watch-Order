@@ -1,0 +1,26 @@
+{
+  "name": "puzzlara",
+  "version": "1.0.0",
+  "description": "Puzzlara – Jigsaw Worlds: modern jigsaw puzzle game for PC (Steam), Android and iOS",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "server": "node server/server.mjs",
+    "e2e": "node e2e/run.mjs",
+    "assets:check": "node tools/check-assets.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "UNLICENSED"
+}

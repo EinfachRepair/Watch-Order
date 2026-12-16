@@ -1,0 +1,10 @@
+node_modules
+dist
+platforms/desktop/node_modules
+platforms/desktop/release
+platforms/mobile/node_modules
+platforms/mobile/android
+platforms/mobile/ios
+server/data
+*.log
+e2e/out
