@@ -301,10 +301,168 @@ export class TableView {
     return this.pattern;
   }
 
+  /**
+   * Static layer: every group that is not moving (dragged, held by a friend/AI, gliding) is cached
+   * in an offscreen bitmap. Dragging one piece or animating cursors then costs one blit instead of
+   * redrawing up to 1000 pieces; panning shifts the bitmap and only paints the uncovered strips.
+   */
+  private layer: AnyCanvas | null = null;
+  private layerBack: AnyCanvas | null = null;
+  private layerState: { sig: number; s: number; ox: number; oy: number; w: number; h: number } | null = null;
+  /** diagnostics for tests: full static rebuilds / incremental strip updates */
+  layerStats = { full: 0, shift: 0, reuse: 0 };
+
+  private staticSig(groups: Group[], dynamic: Set<number>, mipK: number): number {
+    let h = 0x811c9dc5 ^ (mipK * 31 + (this.edgesOnly ? 7 : 0));
+    const mixIn = (v: number) => {
+      h = Math.imul(h ^ (v | 0), 0x01000193);
+    };
+    for (const g of groups) {
+      if (dynamic.has(g.id)) continue;
+      mixIn(g.id);
+      mixIn(Math.round(g.x * 16));
+      mixIn(Math.round(g.y * 16));
+      mixIn(g.rot + (g.locked ? 8 : 0));
+      mixIn(g.pieces.length);
+    }
+    mixIn(groups.length);
+    return h >>> 0;
+  }
+
+  private drawGroup(
+    ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+    g: Group, tx: number, ty: number, lifted: boolean, outline: string | null,
+    cam: { s: number; x: number; y: number }, mip: MipLevel,
+    cull: { x0: number; y0: number; x1: number; y1: number },
+  ): void {
+    const m = this.model;
+    const a = this.atlas;
+    const { s, x: camX, y: camY } = cam;
+    const dpr = this.dpr;
+    const gx = g.x + tx;
+    const gy = g.y + ty;
+    const cr = COS[g.rot];
+    const sr = SIN[g.rot];
+    const marginW = a.cellW * s;
+    const visible: number[] = [];
+    for (const p of g.pieces) {
+      if (this.edgesOnly && g.pieces.length === 1 && !m.isEdgePiece(p)) continue;
+      const [lx, ly] = m.pieceCenterLocal(p);
+      const sx = (gx + lx * cr - ly * sr) * s + camX;
+      const sy = (gy + lx * sr + ly * cr) * s + camY;
+      if (sx < cull.x0 - marginW || sy < cull.y0 - marginW || sx > cull.x1 + marginW || sy > cull.y1 + marginW) continue;
+      visible.push(p);
+    }
+    if (!visible.length) return;
+    const S = s * dpr;
+    const e0 = (camX + gx * s) * dpr;
+    const f0 = (camY + gy * s) * dpr;
+    // shadows (offset in screen space, larger when lifted)
+    if (!g.locked) {
+      const off = m.unit * s * dpr * (lifted ? 0.16 : 0.05);
+      ctx.setTransform(cr * S, sr * S, -sr * S, cr * S, e0 + off * 0.6, f0 + off);
+      ctx.globalAlpha = lifted ? 0.55 : 0.8;
+      for (const p of visible) {
+        const slot = atlasSlot(a, p);
+        const col = p % m.cols;
+        const row = Math.floor(p / m.cols);
+        ctx.drawImage(mip.shadowPages[slot.page], slot.x * mip.shadowRes, slot.y * mip.shadowRes, a.cellW * mip.shadowRes, a.cellH * mip.shadowRes, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // pieces (lifted pieces are drawn slightly enlarged)
+    let lift = 1;
+    let lox = 0;
+    let loy = 0;
+    if (lifted && !this.opts.reducedMotion) {
+      lift = 1.025;
+      const [cx, cy] = m.groupCenter(g.id);
+      lox = (camX + (cx + tx) * s) * dpr * (1 - lift);
+      loy = (camY + (cy + ty) * s) * dpr * (1 - lift);
+    }
+    ctx.setTransform(cr * S * lift, sr * S * lift, -sr * S * lift, cr * S * lift, e0 * lift + lox, f0 * lift + loy);
+    for (const p of visible) {
+      const slot = atlasSlot(a, p);
+      const col = p % m.cols;
+      const row = Math.floor(p / m.cols);
+      ctx.drawImage(mip.pages[slot.page], slot.x * mip.res, slot.y * mip.res, a.cellW * mip.res, a.cellH * mip.res, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
+    }
+    if (outline) {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3 / s;
+      for (const p of visible.slice(0, 60)) ctx.stroke(a.paths[p]);
+    }
+  }
+
+  private updateStaticLayer(groups: Group[], dynamic: Set<number>, cam: { s: number; x: number; y: number }, mip: MipLevel, mipK: number): AnyCanvas {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    if (!this.layer || this.layer.width !== W || this.layer.height !== H) {
+      this.layer = makeCanvas(W, H);
+      this.layerBack = makeCanvas(W, H);
+      this.layerState = null;
+    }
+    const dpr = this.dpr;
+    const sig = this.staticSig(groups, dynamic, mipK);
+    const ox = Math.round(cam.x * dpr);
+    const oy = Math.round(cam.y * dpr);
+    const st = this.layerState;
+    const paint = (target: AnyCanvas, rect: [number, number, number, number] | null) => {
+      const c = ctx2d(target);
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'low';
+      if (rect) {
+        c.clearRect(rect[0], rect[1], rect[2], rect[3]);
+        c.beginPath();
+        c.rect(rect[0], rect[1], rect[2], rect[3]);
+        c.clip();
+      } else c.clearRect(0, 0, W, H);
+      const r = rect ?? [0, 0, W, H];
+      const cull = { x0: r[0] / dpr, y0: r[1] / dpr, x1: (r[0] + r[2]) / dpr, y1: (r[1] + r[3]) / dpr };
+      for (const g of groups) if (!dynamic.has(g.id)) this.drawGroup(c, g, 0, 0, false, null, cam, mip, cull);
+      c.restore();
+    };
+    if (st && st.sig === sig && st.s === cam.s && st.w === W && st.h === H) {
+      const dx = ox - st.ox;
+      const dy = oy - st.oy;
+      if (dx === 0 && dy === 0) {
+        this.layerStats.reuse++;
+        return this.layer;
+      }
+      if (Math.abs(dx) < W * 0.6 && Math.abs(dy) < H * 0.6) {
+        const back = this.layerBack!;
+        const bc = ctx2d(back);
+        bc.setTransform(1, 0, 0, 1, 0, 0);
+        bc.clearRect(0, 0, W, H);
+        bc.imageSmoothingEnabled = false;
+        bc.drawImage(this.layer as CanvasImageSource, dx, dy);
+        if (dx > 0) paint(back, [0, 0, dx, H]);
+        if (dx < 0) paint(back, [W + dx, 0, -dx, H]);
+        if (dy > 0) paint(back, [0, 0, W, dy]);
+        if (dy < 0) paint(back, [0, H + dy, W, -dy]);
+        this.layerBack = this.layer;
+        this.layer = back;
+        this.layerState = { sig, s: cam.s, ox, oy, w: W, h: H };
+        this.layerStats.shift++;
+        return back;
+      }
+    }
+    paint(this.layer, null);
+    this.layerState = { sig, s: cam.s, ox, oy, w: W, h: H };
+    this.layerStats.full++;
+    return this.layer;
+  }
+
   private draw(now: number): void {
     const ctx = this.ctx;
-    const { s, x: camX, y: camY } = this.cam;
     const dpr = this.dpr;
+    const s = this.cam.s;
+    // camera offsets snapped to whole device pixels (lets the static layer shift losslessly)
+    const camX = Math.round(this.cam.x * dpr) / dpr;
+    const camY = Math.round(this.cam.y * dpr) / dpr;
+    const cam = { s, x: camX, y: camY };
     const m = this.model;
     const a = this.atlas;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -349,81 +507,41 @@ export class TableView {
 
     const groups = m.sortedGroups();
     const draggingId = this.drag?.groupId ?? -1;
-    const remoteHeld = new Set<number>();
-    for (const c of this.cursors.values()) if (c.holding !== undefined && c.holding >= 0) remoteHeld.add(c.holding);
-    const vw = this.cssW;
-    const vh = this.cssH;
-    const marginW = a.cellW * s;
+    const remoteHeld = new Map<number, string>();
+    for (const c of this.cursors.values()) if (c.holding !== undefined && c.holding >= 0) remoteHeld.set(c.holding, c.color);
+    // tween offsets; moving groups are drawn live on top of the cached static layer
+    const offsets = new Map<number, [number, number]>();
+    for (const [id, tw] of this.tweens) {
+      const t = (now - tw.t0) / tw.dur;
+      if (t >= 1 || !m.groups.has(id)) {
+        this.tweens.delete(id);
+        continue;
+      }
+      const e = t < 0 ? 0 : 1 - Math.pow(1 - t, 3);
+      offsets.set(id, [tw.dx * (1 - e), tw.dy * (1 - e)]);
+    }
+    const dynamic = new Set<number>(offsets.keys());
+    if (draggingId >= 0) dynamic.add(draggingId);
+    for (const id of remoteHeld.keys()) dynamic.add(id);
     // pick a mip level that keeps roughly one texel per device pixel
     const texelsPerPx = a.res / (s * dpr);
-    const mip = mipLevel(a, Math.max(0, Math.min(3, Math.floor(Math.log2(texelsPerPx)))));
-    for (const g of groups) {
-      let tx = 0;
-      let ty = 0;
-      const tw = this.tweens.get(g.id);
-      if (tw) {
-        const t = (now - tw.t0) / tw.dur;
-        if (t >= 1) this.tweens.delete(g.id);
-        else {
-          const e = t < 0 ? 0 : 1 - Math.pow(1 - t, 3);
-          tx = tw.dx * (1 - e);
-          ty = tw.dy * (1 - e);
-        }
+    const mipK = Math.max(0, Math.min(3, Math.floor(Math.log2(texelsPerPx))));
+    const mip = mipLevel(a, mipK);
+    const full = { x0: 0, y0: 0, x1: this.cssW, y1: this.cssH };
+    if (dynamic.size >= groups.length) {
+      // everything moves (scatter fly-in): no point caching
+      for (const g of groups) {
+        const o = offsets.get(g.id) ?? [0, 0];
+        this.drawGroup(ctx, g, o[0], o[1], g.id === draggingId || remoteHeld.has(g.id), remoteHeld.get(g.id) ?? null, cam, mip, full);
       }
-      const lifted = g.id === draggingId || remoteHeld.has(g.id);
-      const gx = g.x + tx;
-      const gy = g.y + ty;
-      const cr = COS[g.rot];
-      const sr = SIN[g.rot];
-      const visible: number[] = [];
-      for (const p of g.pieces) {
-        if (this.edgesOnly && g.pieces.length === 1 && !m.isEdgePiece(p)) continue;
-        const [lx, ly] = m.pieceCenterLocal(p);
-        const sx = (gx + lx * cr - ly * sr) * s + camX;
-        const sy = (gy + lx * sr + ly * cr) * s + camY;
-        if (sx < -marginW || sy < -marginW || sx > vw + marginW || sy > vh + marginW) continue;
-        visible.push(p);
-      }
-      if (!visible.length) continue;
-      const S = s * dpr;
-      const e0 = (camX + gx * s) * dpr;
-      const f0 = (camY + gy * s) * dpr;
-      // shadows (offset in screen space, larger when lifted)
-      if (!g.locked) {
-        const off = m.unit * s * dpr * (lifted ? 0.16 : 0.05);
-        ctx.setTransform(cr * S, sr * S, -sr * S, cr * S, e0 + off * 0.6, f0 + off);
-        ctx.globalAlpha = lifted ? 0.55 : 0.8;
-        for (const p of visible) {
-          const slot = atlasSlot(a, p);
-          const col = p % m.cols;
-          const row = Math.floor(p / m.cols);
-          ctx.drawImage(mip.shadowPages[slot.page], slot.x * mip.shadowRes, slot.y * mip.shadowRes, a.cellW * mip.shadowRes, a.cellH * mip.shadowRes, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
-        }
-        ctx.globalAlpha = 1;
-      }
-      // pieces (lifted pieces are drawn slightly enlarged)
-      let lift = 1;
-      let lox = 0;
-      let loy = 0;
-      if (lifted && !this.opts.reducedMotion) {
-        // scale about the group centre (in device pixels)
-        lift = 1.025;
-        const [cx, cy] = m.groupCenter(g.id);
-        lox = (camX + (cx + tx) * s) * dpr * (1 - lift);
-        loy = (camY + (cy + ty) * s) * dpr * (1 - lift);
-      }
-      ctx.setTransform(cr * S * lift, sr * S * lift, -sr * S * lift, cr * S * lift, e0 * lift + lox, f0 * lift + loy);
-      for (const p of visible) {
-        const slot = atlasSlot(a, p);
-        const col = p % m.cols;
-        const row = Math.floor(p / m.cols);
-        ctx.drawImage(mip.pages[slot.page], slot.x * mip.res, slot.y * mip.res, a.cellW * mip.res, a.cellH * mip.res, col * m.pw - a.geo.pad, row * m.ph - a.geo.pad, a.cellW, a.cellH);
-      }
-      if (remoteHeld.has(g.id)) {
-        const cur = [...this.cursors.values()].find((c) => c.holding === g.id);
-        ctx.strokeStyle = cur?.color ?? '#fff';
-        ctx.lineWidth = 3 / s;
-        for (const p of visible.slice(0, 60)) ctx.stroke(a.paths[p]);
+    } else {
+      const layer = this.updateStaticLayer(groups, dynamic, cam, mip, mipK);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layer as CanvasImageSource, 0, 0);
+      for (const g of groups) {
+        if (!dynamic.has(g.id)) continue;
+        const o = offsets.get(g.id) ?? [0, 0];
+        this.drawGroup(ctx, g, o[0], o[1], g.id === draggingId || remoteHeld.has(g.id), remoteHeld.get(g.id) ?? null, cam, mip, full);
       }
     }
 

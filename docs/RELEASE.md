@@ -28,6 +28,8 @@ npm run e2e
 
 Store-Checkliste: Capsule-Grafiken (aus den Motiven exportierbar, 8K-Export), Trailer, Altersfreigabe
 (USK 0 / PEGI 3 – keine Gewalt, keine In-App-Käufe mit Echtgeld), Steam Deck: Touchscreen-Bedienung und große Schaltflächen.
+In Steamworks unter *Controller-Unterstützung* „Keine“ angeben – das Spiel wird bewusst nur mit Maus,
+Tastatur und Touch gesteuert (keine Gamepad-/Controller-Steuerung).
 
 ## Android (Google Play)
 
