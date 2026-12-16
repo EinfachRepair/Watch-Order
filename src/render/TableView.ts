@@ -222,9 +222,15 @@ export class TableView {
     this.zoomAt(this.cssW / 2, this.cssH / 2, factor);
   }
 
+  /** Screen margins covered by UI (HUD, toolbar, side panels) that camera fits keep free. */
+  insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
   fitRect(x0: number, y0: number, x1: number, y1: number, animate = true, margin = 0.92): void {
-    const s = Math.min(this.cssW / (x1 - x0), this.cssH / (y1 - y0)) * margin;
-    const to = { s, x: this.cssW / 2 - ((x0 + x1) / 2) * s, y: this.cssH / 2 - ((y0 + y1) / 2) * s };
+    const { top, right, bottom, left } = this.insets;
+    const w = Math.max(120, this.cssW - left - right);
+    const h = Math.max(120, this.cssH - top - bottom);
+    const s = Math.min(w / (x1 - x0), h / (y1 - y0)) * margin;
+    const to = { s, x: left + w / 2 - ((x0 + x1) / 2) * s, y: top + h / 2 - ((y0 + y1) / 2) * s };
     if (animate && !this.opts.reducedMotion) this.camTween = { from: { ...this.cam }, to, t0: performance.now(), dur: 450 };
     else this.cam = to;
     this.invalidate();

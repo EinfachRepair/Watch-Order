@@ -728,7 +728,6 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     view.setTable(cfg.table ?? settings().table);
     view.ghost = settings().ghostImage;
     btnGhost.classList.toggle('active', view.ghost);
-    if (!resumed) view.animateScatter();
     progEl.textContent = t('puzzle.progress', { p: Math.round(model.progress() * 100) });
 
     if (cfg.duel) {
@@ -767,6 +766,10 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     }
     root.append(hud, toolbar, boxesEl);
     updateBoxes();
+    updateInsets();
+    view.fitAll(false);
+    if (!resumed) view.animateScatter();
+    window.addEventListener('resize', onResize);
     loading.remove();
     lastT = performance.now();
     loop();
@@ -789,6 +792,36 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     for (const [k] of items.slice(0, items.length - 25)) store.remove(k);
   }
 
+  /** Keep camera fits clear of the HUD, toolbar, sort boxes and duel/multiplayer panels. */
+  function updateInsets(): void {
+    if (!view) return;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const wide = W > 820;
+    const ins = { top: 0, right: 0, bottom: 0, left: 0 };
+    const r = (el: Element) => el.getBoundingClientRect();
+    if (hud.isConnected) ins.top = r(hud).bottom + 4;
+    if (toolbar.isConnected && toolbar.style.display !== 'none') ins.bottom = H - r(toolbar).top + 4;
+    if (boxesEl.isConnected && boxesEl.style.display !== 'none') {
+      const b = r(boxesEl);
+      if (b.height > b.width) ins.right = Math.max(ins.right, W - b.left + 6);
+      else ins.bottom = Math.max(ins.bottom, H - b.top + 4);
+    }
+    for (const panel of [duelPanel, mpPanel]) {
+      if (!panel.isConnected) continue;
+      const b = r(panel);
+      if (!wide) ins.top = Math.max(ins.top, b.bottom + 4);
+      else if (b.left > W / 2) ins.right = Math.max(ins.right, W - b.left + 8);
+      else ins.left = Math.max(ins.left, b.right + 8);
+    }
+    view.insets = ins;
+  }
+  let resizeTimer = 0;
+  const onResize = () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(updateInsets, 120);
+  };
+
   const onVis = () => {
     if (document.visibilityState === 'hidden') saveNow(true);
   };
@@ -810,6 +843,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       view?.destroy();
       aiView?.destroy();
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('pagehide', onVis);
       for (const o of offs) o();
       if (mp) {

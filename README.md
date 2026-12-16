@@ -38,7 +38,9 @@ Weitere Befehle:
 npm test             # Unit-Tests (Level-System, Geometrie, Puzzle-Modell, KI löst Puzzles selbst)
 npm run typecheck
 npm run build        # Produktions-Build nach dist/
-npm run e2e          # Browser-End-to-End-Test gegen dist/ (Playwright)
+npm run e2e          # Browser-End-to-End-Tests gegen dist/ (Playwright): Level lösen, 4K-Export,
+                     # Autosave, KI-Duell, Koop/Wettrennen mit zwei Browsern, Capacitor-Brücke,
+                     # Lautstärke-Messung aller Sounds, Smartphone-Ansicht
 npm run assets:check # Lizenz-/Asset-Prüfung vor jedem Release
 ```
 
@@ -46,6 +48,7 @@ npm run assets:check # Lizenz-/Asset-Prüfung vor jedem Release
 
 * **Steam / PC** – `platforms/desktop` (Electron). `npm run build`, dann in `platforms/desktop`:
   `npm install && npm run dist`. Steam-Erfolge über `steamworks.js` (optional; `steam_appid.txt`).
+  `npm run selftest` startet die Desktop-App automatisiert (Menü, Level 150, Screenshots, Bericht).
 * **Android / iOS** – `platforms/mobile` (Capacitor). `npm run build`, dann in `platforms/mobile`:
   `npm install && npx cap add android && npm run android` (bzw. `ios`).
 * **Web** – `dist/` ist eine statische Seite; `npm run server` liefert sie inkl. Mehrspieler aus.

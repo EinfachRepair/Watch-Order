@@ -17,6 +17,21 @@ interface CapacitorLike {
   isNativePlatform?(): boolean;
   getPlatform?(): string;
   Plugins?: Record<string, any>;
+  /** provided by Capacitor's native bridge on Android/iOS, even without @capacitor/core bundled */
+  nativePromise?(plugin: string, method: string, options?: Record<string, unknown>): Promise<any>;
+}
+
+/** Calls a native Capacitor plugin method (registered plugin object or raw native bridge). */
+export async function capCall<T = any>(plugin: string, method: string, options: Record<string, unknown> = {}): Promise<T> {
+  const cap = window.Capacitor;
+  const obj = cap?.Plugins?.[plugin];
+  if (obj && typeof obj[method] === 'function') return obj[method](options);
+  if (cap?.nativePromise) return cap.nativePromise(plugin, method, options);
+  throw new Error(`Capacitor plugin ${plugin} not available`);
+}
+
+function isCapNative(): boolean {
+  return !!window.Capacitor?.isNativePlatform?.();
 }
 
 declare global {
@@ -54,13 +69,15 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 export async function saveImageFile(blob: Blob, fileName: string): Promise<boolean> {
   const native = nativeBridge();
   if (native) return native.saveImage(fileName, await blobToDataUrl(blob));
-  const cap = window.Capacitor;
-  const fs = cap?.Plugins?.Filesystem;
-  const share = cap?.Plugins?.Share;
-  if (cap?.isNativePlatform?.() && fs) {
+  if (isCapNative()) {
+    // write to the app cache, then open the system share sheet (Save to Photos / Files / Drive …)
     const data = (await blobToDataUrl(blob)).split(',')[1];
-    const res = await fs.writeFile({ path: fileName, data, directory: 'DOCUMENTS', recursive: true });
-    if (share) await share.share({ title: fileName, url: res.uri });
+    const res = await capCall<{ uri: string }>('Filesystem', 'writeFile', { path: fileName, data, directory: 'CACHE', recursive: true });
+    try {
+      await capCall('Share', 'share', { title: fileName, files: [res.uri] });
+    } catch {
+      /* user closed the share sheet */
+    }
     return true;
   }
   const url = URL.createObjectURL(blob);
@@ -76,8 +93,7 @@ export async function saveImageFile(blob: Blob, fileName: string): Promise<boole
 
 export function haptic(ms = 10): void {
   try {
-    const h = window.Capacitor?.Plugins?.Haptics;
-    if (h) h.impact({ style: 'LIGHT' });
+    if (isCapNative()) void capCall('Haptics', 'impact', { style: ms > 30 ? 'MEDIUM' : 'LIGHT' }).catch(() => undefined);
     else navigator.vibrate?.(ms);
   } catch {
     /* ignore */

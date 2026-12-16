@@ -198,6 +198,72 @@ for (const mode of ['coop', 'race']) {
   });
 }
 
+await test('Android/iOS-Brücke: Export über Filesystem + Teilen, Haptik (simulierte native Brücke)', async () => {
+  const p = await newPage('cap');
+  const calls = await p.evaluate(async () => {
+    const calls = [];
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      nativePromise: async (plugin, method, opts) => {
+        calls.push([plugin, method, Object.keys(opts).sort().join(',')]);
+        return plugin === 'Filesystem' ? { uri: 'file:///cache/' + opts.path } : {};
+      },
+    };
+    const c = document.createElement('canvas');
+    c.width = c.height = 8;
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    await window.__puzzlara.platform.saveImageFile(blob, 'test.png');
+    window.__puzzlara.platform.haptic(12);
+    await new Promise((r) => setTimeout(r, 50));
+    return { calls, name: window.__puzzlara.platform.platformName() };
+  });
+  assert(calls.name === 'android', 'platform not detected');
+  const flat = calls.calls.map((c) => c.slice(0, 2).join('.'));
+  assert(JSON.stringify(flat) === JSON.stringify(['Filesystem.writeFile', 'Share.share', 'Haptics.impact']), 'unexpected native calls: ' + JSON.stringify(calls.calls));
+  await p.context().close();
+});
+
+await test('Sounds: keine Übersteuerung, ausgewogene Lautstärke-Hierarchie (offline gerendert)', async () => {
+  const p = await newPage('audio');
+  const r = await p.evaluate(async () => {
+    const { AudioEngine } = window.__puzzlara;
+    const SR = 44100;
+    const measure = (buf) => {
+      let peak = 0, act = 0, asum = 0;
+      for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i += 64) {
+        let e = 0;
+        for (let k = 0; k < 64 && i + k < d.length; k++) e += d[i + k] ** 2;
+        if ((e /= 64) > 1e-6) (act++, (asum += e));
+      }
+      return { peak: 20 * Math.log10(peak), rms: 10 * Math.log10(asum / Math.max(1, act)) };
+    };
+    const out = {};
+    for (const s of ['pick', 'drop', 'snap', 'lock', 'rotate', 'box', 'ui', 'hint', 'coin', 'achievement', 'complete', 'lose']) {
+      const ctx = new OfflineAudioContext(2, SR * 4, SR);
+      const e = new AudioEngine();
+      e.attach(ctx);
+      e.setVolumes(1, 0);
+      e.play(s);
+      out[s] = measure(await ctx.startRendering());
+    }
+    const ctx = new OfflineAudioContext(2, SR * 30, SR);
+    const e = new AudioEngine();
+    e.setVolumes(0, 1);
+    e.attach(ctx);
+    e.scheduleMusic(28);
+    out.music = measure(await ctx.startRendering());
+    return out;
+  });
+  for (const [k, v] of Object.entries(r)) assert(v.peak < -3, `${k} too hot (${v.peak.toFixed(1)} dBFS peak)`);
+  for (const k of ['pick', 'drop', 'snap', 'lock', 'box', 'ui', 'rotate']) assert(r[k].rms > -50 && r[k].rms < -30, `${k} level ${r[k].rms.toFixed(1)} dB out of range`);
+  assert(r.complete.rms > r.snap.rms + 6, 'completion fanfare should stand out from interaction sounds');
+  assert(r.music.rms > -48 && r.music.rms < r.snap.rms + 6, 'music level out of range');
+  await p.context().close();
+});
+
 await test('Smartphone-Ansicht (iPhone 13, Touch)', async () => {
   const p = await newPage('phone', { ...devices['iPhone 13'], locale: 'de-DE' });
   await p.waitForTimeout(1200);

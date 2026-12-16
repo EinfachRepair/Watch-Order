@@ -9,6 +9,7 @@
     "prepare-web": "node ../../tools/copy-web.mjs app",
     "start": "npm run prepare-web && electron .",
     "dist": "npm run prepare-web && electron-builder --publish never",
+    "selftest": "npm run prepare-web && electron . --selftest selftest-out",
     "dist:steam": "npm run prepare-web && electron-builder --dir --publish never"
   },
   "devDependencies": {
@@ -21,12 +22,56 @@
   "build": {
     "appId": "com.puzzlara.game",
     "productName": "Puzzlara",
-    "files": ["main.cjs", "preload.cjs", "app/**/*"],
-    "extraFiles": [{ "from": "steam_appid.txt", "to": "steam_appid.txt", "filter": ["**/*"] }],
-    "directories": { "output": "release" },
-    "win": { "target": ["nsis", "dir"], "icon": "build/icon.png" },
-    "mac": { "target": ["dmg"], "category": "public.app-category.puzzle-games", "icon": "build/icon.png" },
-    "linux": { "target": ["AppImage", "dir"], "category": "Game", "icon": "build/icon.png" },
-    "asarUnpack": ["node_modules/steamworks.js/**"]
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app/**/*"
+    ],
+    "extraFiles": [
+      {
+        "from": "steam_appid.txt",
+        "to": "steam_appid.txt",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.puzzle-games",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "dir"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "maintainer": "Puzzlara Team"
+    },
+    "asarUnpack": [
+      "node_modules/steamworks.js/**"
+    ]
+  },
+  "author": {
+    "name": "Puzzlara Team"
+  },
+  "homepage": "https://github.com/EinfachRepair/Watch-Order",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EinfachRepair/Watch-Order.git"
   }
 }

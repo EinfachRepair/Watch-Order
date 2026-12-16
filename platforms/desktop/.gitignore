@@ -1,0 +1,4 @@
+release/
+app/
+selftest-out/
+node_modules/

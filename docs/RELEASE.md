@@ -15,11 +15,14 @@ npm run e2e
 1. `cd platforms/desktop && npm install`
 2. Steam-App-ID in `steam_appid.txt` eintragen (Vorlage: `steam_appid.txt.example`, 480 = Valve-Testapp).
 3. Erfolge in Steamworks anlegen – die API-Namen stehen in `src/core/achievements.ts` (`ACH_…`).
-4. `npm run dist` erzeugt Installer/AppImage/DMG in `platforms/desktop/release/`;
+4. `npm run selftest` prüft die Electron-App automatisiert (unter Linux ohne Display: `xvfb-run -a npm run selftest`);
+   Ergebnis in `selftest-out/report.json` + Screenshots. Für den gepackten Build:
+   `release/linux-unpacked/puzzlara --selftest out`.
+5. `npm run dist` erzeugt Installer/AppImage/DMG in `platforms/desktop/release/`;
    `npm run dist:steam` erzeugt den entpackten Ordner für den SteamPipe-Upload.
-5. Steam-Overlay & Erfolge laufen über `steamworks.js` (optionale Abhängigkeit – ohne Steam startet das
+6. Steam-Overlay & Erfolge laufen über `steamworks.js` (optionale Abhängigkeit – ohne Steam startet das
    Spiel normal).
-6. Online-Bestenlisten/Mehrspieler: `server/server.mjs` auf einem Server betreiben (z. B. hinter
+7. Online-Bestenlisten/Mehrspieler: `server/server.mjs` auf einem Server betreiben (z. B. hinter
    TLS-Reverse-Proxy als `wss://…/ws`) und die URL als Standard in `src/core/settings.ts` (`serverUrl`)
    setzen.
 
@@ -30,8 +33,11 @@ Store-Checkliste: Capsule-Grafiken (aus den Motiven exportierbar, 8K-Export), Tr
 
 1. `cd platforms/mobile && npm install && npx cap add android`
 2. `npm run android` öffnet Android Studio → *Build › Generate Signed Bundle* (AAB).
-3. Icons/Splash: `npx @capacitor/assets generate` (Quelle: `public/icon.svg` als PNG exportieren).
-4. Datensicherheit-Formular: keine Datenerhebung; optionale Verbindung zum eigenen Mehrspieler-Server
+3. Icons/Splash: `npx @capacitor/assets generate` (Quelle: `resources/icon.png`, erzeugt mit `node tools/make-icons.mjs`).
+4. Bildexport läuft nativ über `@capacitor/filesystem` (Cache) + `@capacitor/share` (Teilen-Dialog → Galerie/Dateien),
+   Haptik über `@capacitor/haptics`. Die Brücke ist im E2E-Test mit einem simulierten Capacitor-Objekt abgedeckt;
+   ein Test auf echten Geräten (Android-Emulator, iPhone) ist vor der Store-Einreichung Pflicht.
+5. Datensicherheit-Formular: keine Datenerhebung; optionale Verbindung zum eigenen Mehrspieler-Server
    (Spielername, Raumcode).
 
 ## iOS (App Store)

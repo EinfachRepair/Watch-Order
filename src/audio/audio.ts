@@ -4,8 +4,8 @@
  */
 export type Sfx = 'pick' | 'drop' | 'snap' | 'lock' | 'rotate' | 'complete' | 'ui' | 'achievement' | 'lose' | 'box' | 'hint' | 'coin';
 
-class AudioEngine {
-  private ctx: AudioContext | null = null;
+export class AudioEngine {
+  private ctx: BaseAudioContext | null = null;
   private master!: GainNode;
   private sfxGain!: GainNode;
   private musicGain!: GainNode;
@@ -23,12 +23,16 @@ class AudioEngine {
   /** Must be called from a user gesture (browser autoplay policies). */
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx instanceof AudioContext && this.ctx.state === 'suspended') void this.ctx.resume();
       return;
     }
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
-    const ctx = new AC();
+    this.attach(new AC());
+  }
+
+  /** Builds the mixing graph on a context (an OfflineAudioContext is used by the sound tests). */
+  attach(ctx: BaseAudioContext): void {
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = 0.9;
@@ -40,7 +44,7 @@ class AudioEngine {
     this.sfxGain.gain.value = this.sfxVol;
     this.sfxGain.connect(this.master);
     this.musicGain = ctx.createGain();
-    this.musicGain.gain.value = this.musicVol * 0.5;
+    this.musicGain.gain.value = this.musicVol;
     this.musicGain.connect(this.master);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.impulse(3.2, 2.4);
@@ -71,7 +75,7 @@ class AudioEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.sfxGain.gain.setTargetAtTime(sfx, t, 0.05);
-    this.musicGain.gain.setTargetAtTime(music * 0.5, t, 0.3);
+    this.musicGain.gain.setTargetAtTime(music, t, 0.3);
   }
 
   private noise(t: number, dur: number, type: BiquadFilterType, freq: number, q: number, gain: number, dest: AudioNode = this.sfxGain): void {
@@ -133,18 +137,20 @@ class AudioEngine {
   play(name: Sfx): void {
     if (!this.ctx || this.sfxVol <= 0) return;
     const now = this.ctx.currentTime;
-    const last = this.lastPlay.get(name) ?? 0;
+    const last = this.lastPlay.get(name) ?? -Infinity;
     if (now - last < 0.03) return;
     this.lastPlay.set(name, now);
     const t = now + 0.005;
     const r = () => 0.9 + Math.random() * 0.2;
     switch (name) {
       case 'pick':
-        this.noise(t, 0.035, 'highpass', 2500 * r(), 0.7, 0.25);
-        this.tone(t, 520 * r(), 0.05, 0.05, 'triangle');
+        this.noise(t, 0.035, 'highpass', 2500 * r(), 0.7, 0.45);
+        this.tone(t, 520 * r(), 0.05, 0.1, 'triangle');
         break;
       case 'drop':
-        this.noise(t, 0.07, 'lowpass', 700 * r(), 0.8, 0.35);
+        // soft wooden knock: filtered noise + low body
+        this.noise(t, 0.07, 'lowpass', 700 * r(), 0.8, 0.8);
+        this.tone(t, 170 * r(), 0.12, 0.12, 'sine', 120);
         break;
       case 'snap': {
         this.noise(t, 0.03, 'bandpass', 3200 * r(), 1.5, 0.5);
@@ -160,14 +166,15 @@ class AudioEngine {
         this.bell(t + 0.03, 783.99, 1.4, 0.07);
         break;
       case 'rotate':
-        this.noise(t, 0.12, 'bandpass', 1200, 2, 0.12);
+        this.noise(t, 0.12, 'bandpass', 1200 * r(), 2, 0.45);
+        this.tone(t, 660 * r(), 0.05, 0.04, 'triangle', 880);
         break;
       case 'box':
-        this.noise(t, 0.08, 'lowpass', 1200, 1, 0.3);
-        this.tone(t, 300, 0.1, 0.08, 'sine', 220);
+        this.noise(t, 0.08, 'lowpass', 1200, 1, 0.5);
+        this.tone(t, 300, 0.1, 0.13, 'sine', 220);
         break;
       case 'ui':
-        this.tone(t, 880, 0.06, 0.06, 'sine', 1200);
+        this.tone(t, 880, 0.06, 0.13, 'sine', 1200);
         break;
       case 'hint':
         this.bell(t, 1046.5, 0.8, 0.07);
@@ -206,9 +213,11 @@ class AudioEngine {
     this.musicTimer = null;
   }
 
-  private scheduleMusic(): void {
+  /** Schedules music bars up to `until` (seconds, context time). */
+  scheduleMusic(until?: number): void {
     const ctx = this.ctx;
     if (!ctx || this.musicVol <= 0) return;
+    const horizon = until ?? ctx.currentTime + 1.5;
     const barLen = 4.8; // 50 bpm, 4/4
     // progression (MIDI): Cmaj9, Am9, Fmaj7#11, Gsus/D
     const prog = [
@@ -218,7 +227,7 @@ class AudioEngine {
       [43, 50, 55, 57, 62],
     ];
     const scale = [60, 62, 64, 67, 69, 72, 74, 76, 79];
-    while (this.nextBar < ctx.currentTime + 1.5) {
+    while (this.nextBar < horizon) {
       const chord = prog[this.bar % prog.length];
       const t = this.nextBar;
       for (const n of chord) this.pad(t, midi(n), barLen * 1.05);

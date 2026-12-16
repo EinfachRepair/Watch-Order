@@ -54,6 +54,42 @@ function createWindow() {
   win.on('leave-full-screen', () => win.webContents.send('fullscreen', false));
 }
 
+// ---------------------------------------------------------------- self test (CI): --selftest <outDir>
+const selftestIdx = process.argv.indexOf('--selftest');
+const SELFTEST = selftestIdx > 0 ? path.resolve(process.argv[selftestIdx + 1] || 'selftest-out') : null;
+async function runSelftest() {
+  const wc = win.webContents;
+  const report = { ok: false, steps: [] };
+  const step = (name, ok, info) => report.steps.push({ name, ok, info });
+  try {
+    fs.mkdirSync(SELFTEST, { recursive: true });
+    await new Promise((r) => (wc.isLoading() ? wc.once('did-finish-load', r) : r()));
+    await new Promise((r) => setTimeout(r, 2500));
+    step('native bridge exposed', await wc.executeJavaScript('!!window.puzzlaraNative && window.puzzlaraNative.platform === "electron"'));
+    step('menu rendered', await wc.executeJavaScript('!!document.querySelector(".menu .logo")'));
+    step('quit button (electron only)', await wc.executeJavaScript('[...document.querySelectorAll(".menu-foot .btn")].some(b => /Beenden|Quit/.test(b.textContent))'));
+    fs.writeFileSync(path.join(SELFTEST, 'menu.png'), (await wc.capturePage()).toPNG());
+    await wc.executeJavaScript('window.__puzzlara.app.go({ name: "puzzle", config: window.__puzzlara.levelConfig(150, false, true) })');
+    const t0 = Date.now();
+    let ready = false;
+    while (!ready && Date.now() - t0 < 60000) {
+      await new Promise((r) => setTimeout(r, 250));
+      ready = await wc.executeJavaScript('!!window.__puzzlaraPuzzle && !document.querySelector(".loading")');
+    }
+    step('level 150 loaded (worker + atlas)', ready, `${Date.now() - t0} ms`);
+    await new Promise((r) => setTimeout(r, 1500));
+    fs.writeFileSync(path.join(SELFTEST, 'puzzle.png'), (await wc.capturePage()).toPNG());
+    const pieces = await wc.executeJavaScript('window.__puzzlaraPuzzle.model.count');
+    step('pieces on table', pieces > 0, pieces);
+    report.ok = report.steps.every((s) => s.ok);
+  } catch (e) {
+    step('exception', false, String(e));
+  }
+  fs.writeFileSync(path.join(SELFTEST, 'report.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  app.exit(report.ok ? 0 : 1);
+}
+
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url);
@@ -63,6 +99,7 @@ app.whenReady().then(() => {
   });
   initSteam();
   createWindow();
+  if (SELFTEST) void runSelftest();
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 app.on('window-all-closed', () => app.quit());

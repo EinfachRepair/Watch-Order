@@ -5,6 +5,8 @@ import { levelsScreen } from './ui/screens/levels';
 import { puzzleScreen } from './ui/screens/puzzle';
 import { challengesScreen, duelScreen, freeScreen, mpScreen } from './ui/screens/modes';
 import { levelConfig } from './core/config';
+import { AudioEngine } from './audio/audio';
+import { saveImageFile, haptic, platformName } from './platform/platform';
 import { galleryScreen, achievementsScreen, leaderboardsScreen, tablesScreen, settingsScreen } from './ui/screens/meta';
 
 app.init(document.getElementById('app')!);
@@ -26,4 +28,4 @@ app.register('settings', () => settingsScreen());
 app.go({ name: 'menu' });
 
 // expose a tiny hook for automated end-to-end tests
-(window as unknown as { __puzzlara: unknown }).__puzzlara = { app, levelConfig };
+(window as unknown as { __puzzlara: unknown }).__puzzlara = { app, levelConfig, platform: { saveImageFile, haptic, platformName }, AudioEngine };
