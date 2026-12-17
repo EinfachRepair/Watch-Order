@@ -17,7 +17,9 @@ let steam = null;
 function initSteam() {
   try {
     const idFile = [path.join(process.cwd(), 'steam_appid.txt'), path.join(path.dirname(process.execPath), 'steam_appid.txt')].find((f) => fs.existsSync(f));
-    const appId = Number(process.env.STEAM_APP_ID || (idFile ? fs.readFileSync(idFile, 'utf8').trim() : 0));
+    // launched by Steam: Steam sets SteamAppId; steam_appid.txt is only for development (Valve advises
+    // against shipping it, and the SteamPipe build excludes it)
+    const appId = Number(process.env.SteamAppId || process.env.STEAM_APP_ID || (idFile ? fs.readFileSync(idFile, 'utf8').trim() : 0));
     if (!appId) return;
     const steamworks = require('steamworks.js');
     steam = steamworks.init(appId);

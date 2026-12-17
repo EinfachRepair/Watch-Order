@@ -53,8 +53,8 @@ jobs:
             target: --win nsis dir --x64
             exe: release/win-unpacked/Puzzlara.exe
           - os: macos-latest
-            target: --mac dir
-            exe: release/mac-arm64/Puzzlara.app/Contents/MacOS/Puzzlara
+            target: --mac dir --universal
+            exe: release/mac-universal/Puzzlara.app/Contents/MacOS/Puzzlara
           - os: ubuntu-latest
             target: --linux dir
             exe: release/linux-unpacked/puzzlara

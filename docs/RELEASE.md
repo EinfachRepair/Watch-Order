@@ -30,6 +30,16 @@ npm run e2e
    Neues Icon: `build/icon.png` (1024 px) ersetzen und `node tools/make-ico.mjs platforms/desktop/build/icon.png platforms/desktop/build/icon.ico` ausführen.
 6. Steam-Overlay & Erfolge laufen über `steamworks.js` (optionale Abhängigkeit – ohne Steam startet das
    Spiel normal).
+   Beim Start über Steam liest das Spiel die App-ID aus der Umgebungsvariable `SteamAppId`;
+   `steam_appid.txt` ist nur für die Entwicklung und wird nicht ausgeliefert.
+8. **Upload per SteamPipe:** Builds für die gewünschten Systeme erzeugen (`npx electron-builder --win dir --x64`,
+   `--mac dir --universal` auf einem Mac, `--linux dir`), dann
+   `node tools/steam/make-vdf.mjs --app <AppID> --win <DepotID> --mac <DepotID> --linux <DepotID> [--live beta]`
+   und `steamcmd +login <Build-Konto> +run_app_build "$(pwd)/platforms/desktop/release/steam/app_build.vdf" +quit`.
+   Das Skript schließt `steam_appid.txt` und `*.pdb` aus. Startoptionen in Steamworks
+   (*Installation › Allgemein*): Windows `Puzzlara.exe`, macOS `Puzzlara.app`, Linux `puzzlara` mit
+   Argument `--no-sandbox` (Chromiums SUID-Sandbox ist in der Steam-Linux-Laufzeit nicht verfügbar).
+   Steam Deck: den Linux-Build verwenden.
 7. Online-Bestenlisten/Mehrspieler: `server/server.mjs` auf einem Server betreiben (z. B. hinter
    TLS-Reverse-Proxy als `wss://…/ws`) und die URL als Standard in `src/core/settings.ts` (`serverUrl`)
    setzen.
