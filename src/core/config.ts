@@ -2,6 +2,7 @@ import type { AIDifficulty } from './ai';
 import type { CategoryId } from '../art/catalog';
 import { getLevel, timeTargets, type LevelSpec } from './levels';
 import { motifName } from './i18n';
+import { imageWidth } from './settings';
 
 export type PuzzleSource =
   | { kind: 'motif'; motif: string; seed: number }
@@ -14,6 +15,11 @@ export function sourceId(s: PuzzleSource): string {
   if (s.kind === 'motif') return `${s.motif}:${s.seed}`;
   if (s.kind === 'custom') return s.blobKey;
   return `pack:${s.pack}:${s.url}`;
+}
+
+/** Pixel width the puzzle picture is generated/loaded at: the quality setting, more for big grids. */
+export function puzzleImageDim(cfg: Pick<PuzzleConfig, 'cols' | 'rows'>): number {
+  return Math.max(imageWidth(), Math.min(3840, Math.max(cfg.cols, cfg.rows) * 96));
 }
 
 export function sourceAspect(s: PuzzleSource): number {

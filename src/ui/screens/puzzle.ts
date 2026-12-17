@@ -1,14 +1,14 @@
 import { h, toast, modal, type ModalHandle, stars as starsEl } from '../dom';
 import { app, type Screen, pieceIcon } from '../app';
 import { t, fmtTime, achName } from '../../core/i18n';
-import { settings, imageWidth, updateSettings } from '../../core/settings';
+import { settings, updateSettings } from '../../core/settings';
 import { store } from '../../core/storage';
-import { type PuzzleConfig, motifTitle, levelConfig } from '../../core/config';
+import { type PuzzleConfig, motifTitle, levelConfig, puzzleImageDim } from '../../core/config';
 import { buildGeometry } from '../../core/shapes';
 import { PuzzleModel, type DropResult, type SerializedPuzzle } from '../../core/puzzle';
 import { buildAtlas, atlasSlot, atlasResForBudget, type PieceAtlas } from '../../render/pieceAtlas';
 import { TableView } from '../../render/TableView';
-import { loadPuzzleImage, exportImage } from '../../render/images';
+import { loadPuzzleImage, exportImage, prefetchPuzzleImage, isPrefetched, thumbnail, loadTableTexture } from '../../render/images';
 import { audio } from '../../audio/audio';
 import { haptic, saveImageFile, steamUnlock, nativeBridge, platformName, isTouchDevice } from '../../platform/platform';
 import { starsFor } from '../../core/levels';
@@ -609,6 +609,11 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       exportBtn.removeAttribute('disabled');
     });
     const nextLevel = cfg.mode === 'level' && cfg.level ? cfg.level + 1 : null;
+    if (nextLevel) {
+      // paint the next picture in the background while the player looks at this one
+      const nc = levelConfig(nextLevel, cfg.relaxed, settings().allowRotation);
+      setTimeout(() => prefetchPuzzleImage(nc.source, puzzleImageDim(nc)), 1500);
+    }
     const layer = h('div', { class: 'complete-layer' });
     const card = h(
       'div',
@@ -720,11 +725,25 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
   // ---------- init ----------
   async function init(): Promise<void> {
     const pieces = cfg.cols * cfg.rows;
-    const dim = Math.max(imageWidth(), Math.min(3840, Math.max(cfg.cols, cfg.rows) * 96));
-    loadText.textContent = t('common.loading');
+    const dim = puzzleImageDim(cfg);
+    // blurred preview of the motif behind the loading box (thumbnails are usually cached already)
+    void thumbnail(cfg.source, 320).then((url) => {
+      if (!destroyed && loading.isConnected) loading.style.setProperty('--preview', `url("${url}")`), loading.classList.add('has-preview');
+    }).catch(() => {});
+    // the table surface is painted in parallel with the picture
+    const tableReady = loadTableTexture(cfg.table ?? settings().table).catch(() => {});
+    const ready = isPrefetched(cfg.source, dim);
+    loadText.textContent = ready ? t('loading.cut') : t('loading.paint');
+    if (!ready) {
+      // painting gives no progress events: let the bar creep forward so the screen never looks stuck
+      loadBar.style.transition = 'width 6s cubic-bezier(0.1, 0.6, 0.3, 1)';
+      requestAnimationFrame(() => (loadBar.style.width = '14%'));
+    }
     image = await loadPuzzleImage(cfg.source, dim);
     if (destroyed) return;
+    loadBar.style.transition = '';
     loadBar.style.width = '15%';
+    loadText.textContent = t('loading.cut');
     worldW = image.width;
     worldH = image.height;
     const geo = buildGeometry(cfg.cols, cfg.rows, worldW, worldH, cfg.seed, cfg.shapeVariance);
@@ -840,6 +859,8 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       if (coop && !mp.isHost) mp.send({ t: 'req-state' });
       if (coop && mp.isHost) offs.push(mp.on((m) => m.t === 'req-state' && m.from !== mp.me && broadcastState()));
     }
+    await tableReady; // usually long done – it was painted while the picture and pieces were prepared
+    if (destroyed) return;
     root.append(hud, toolbar, boxesEl);
     updateBoxes();
     updateInsets();

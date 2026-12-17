@@ -24,6 +24,20 @@ export const TABLES: TableDef[] = [
 
 const cache = new Map<string, AnyCanvas>();
 
+/** The finished texture if it was already painted (on this thread or handed over by the art worker). */
+export function cachedTableTexture(id: string): AnyCanvas | undefined {
+  return cache.get(id);
+}
+
+export function putTableTexture(id: string, tex: AnyCanvas): void {
+  cache.set(id, tex);
+}
+
+/** Plain colour of a table, shown for the moment its texture is still being painted. */
+export function tableBase(id: string): string {
+  return TABLES.find((d) => d.id === id)?.base ?? '#6b4a2c';
+}
+
 /** Tileable value via 4-corner blending of a noise function. */
 const DESIGN = 512;
 const RES = 1024;

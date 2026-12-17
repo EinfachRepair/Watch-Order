@@ -4,35 +4,82 @@ import { ART_ASPECT } from '../art/catalog';
 import { type AnyCanvas, makeCanvas, ctx2d } from '../art/kit';
 import { blobGet } from '../core/storage';
 import { sourceId, type PuzzleSource } from '../core/config';
+import { tableTexture, cachedTableTexture, putTableTexture } from './tableTextures';
 
-let worker: Worker | null = null;
-let workerBroken = false;
-let reqId = 0;
-const pending = new Map<number, { resolve: (b: ImageBitmap) => void; reject: (e: unknown) => void }>();
+/** A web worker that paints motifs off the main thread. */
+class ArtWorker {
+  private w: Worker;
+  private pending = new Map<number, { resolve: (b: ImageBitmap) => void; reject: (e: unknown) => void }>();
+  private seq = 0;
+  broken = false;
 
-function getWorker(): Worker | null {
-  if (workerBroken || typeof OffscreenCanvas === 'undefined') return null;
-  if (!worker) {
-    try {
-      worker = new Worker(new URL('../art/artWorker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e) => {
-        const p = pending.get(e.data.id);
-        if (!p) return;
-        pending.delete(e.data.id);
-        if (e.data.error) p.reject(e.data.error);
-        else p.resolve(e.data.bmp);
-      };
-      worker.onerror = () => {
-        workerBroken = true;
-        for (const p of pending.values()) p.reject('worker error');
-        pending.clear();
-      };
-    } catch {
-      workerBroken = true;
-      return null;
-    }
+  constructor() {
+    this.w = new Worker(new URL('../art/artWorker.ts', import.meta.url), { type: 'module' });
+    this.w.onmessage = (e) => {
+      const p = this.pending.get(e.data.id);
+      if (!p) return;
+      this.pending.delete(e.data.id);
+      if (e.data.error) p.reject(e.data.error);
+      else p.resolve(e.data.bmp);
+    };
+    this.w.onerror = () => {
+      this.broken = true;
+      this.failAll('worker error');
+    };
   }
-  return worker;
+
+  get busy(): boolean {
+    return this.pending.size > 0;
+  }
+
+  render(motif: string, seed: number, w: number, h: number): Promise<ImageBitmap> {
+    return this.post({ motif, seed, w, h });
+  }
+
+  table(id: string): Promise<ImageBitmap> {
+    return this.post({ table: id });
+  }
+
+  private post(job: object): Promise<ImageBitmap> {
+    return new Promise((resolve, reject) => {
+      const id = ++this.seq;
+      this.pending.set(id, { resolve, reject });
+      this.w.postMessage({ id, ...job });
+    });
+  }
+
+  terminate(): void {
+    this.w.terminate();
+    this.failAll('cancelled');
+  }
+
+  private failAll(reason: string): void {
+    for (const p of this.pending.values()) p.reject(reason);
+    this.pending.clear();
+  }
+}
+
+let workerBroken = false;
+let mainWorker: ArtWorker | null = null;
+/** separate worker for background prefetching, so it never delays a picture the player is waiting for */
+let prefetchWorker: ArtWorker | null = null;
+
+function makeWorker(): ArtWorker | null {
+  if (workerBroken || typeof OffscreenCanvas === 'undefined') return null;
+  try {
+    return new ArtWorker();
+  } catch {
+    workerBroken = true;
+    return null;
+  }
+}
+
+function getWorker(): ArtWorker | null {
+  if (mainWorker?.broken) {
+    workerBroken = true;
+    mainWorker = null;
+  }
+  return (mainWorker ??= makeWorker());
 }
 
 function toCanvas(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
@@ -45,19 +92,15 @@ function toCanvas(src: CanvasImageSource, w: number, h: number): HTMLCanvasEleme
   return c;
 }
 
-export async function renderMotifAsync(motif: string, seed: number, w: number, h: number): Promise<AnyCanvas> {
-  const wk = getWorker();
+export async function renderMotifAsync(motif: string, seed: number, w: number, h: number, wk: ArtWorker | null = getWorker()): Promise<AnyCanvas> {
   if (wk) {
     try {
-      const bmp = await new Promise<ImageBitmap>((resolve, reject) => {
-        const id = ++reqId;
-        pending.set(id, { resolve, reject });
-        wk.postMessage({ id, motif, seed, w, h });
-      });
+      const bmp = await wk.render(motif, seed, w, h);
       const c = toCanvas(bmp, w, h);
       bmp.close();
       return c;
-    } catch {
+    } catch (e) {
+      if (e === 'cancelled') throw e;
       workerBroken = true;
     }
   }
@@ -65,8 +108,93 @@ export async function renderMotifAsync(motif: string, seed: number, w: number, h
   return renderMotif(motif, seed, w, h);
 }
 
+/**
+ * Table textures are noise-heavy (seconds on a phone): painted by a worker of their own, so
+ * neither the main thread nor a puzzle picture has to wait for them.
+ */
+let tableWorker: ArtWorker | null = null;
+const tableJobs = new Map<string, Promise<void>>();
+
+export function loadTableTexture(id: string): Promise<void> {
+  if (cachedTableTexture(id)) return Promise.resolve();
+  const running = tableJobs.get(id);
+  if (running) return running;
+  if (tableWorker?.broken) tableWorker = null;
+  tableWorker ??= makeWorker();
+  const wk = tableWorker;
+  const job = (async () => {
+    if (wk) {
+      try {
+        const bmp = await wk.table(id);
+        putTableTexture(id, toCanvas(bmp, bmp.width, bmp.height));
+        bmp.close();
+        return;
+      } catch {
+        /* fall back to painting here */
+      }
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    tableTexture(id);
+  })();
+  tableJobs.set(id, job);
+  void job.finally(() => tableJobs.delete(id));
+  return job;
+}
+
+/**
+ * One picture generated ahead of time (e.g. the next level while the completion screen is shown),
+ * so starting it is instant. Only one is kept – a full-size artwork is tens of megabytes.
+ */
+let prefetched: { key: string; img: Promise<AnyCanvas> } | null = null;
+
+export function prefetchPuzzleImage(source: PuzzleSource, maxDim: number): void {
+  if (source.kind !== 'motif') return; // photos and pack images load fast enough
+  if (((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) < 3) return; // low-memory devices: no guessing ahead
+  const key = sourceKey(source, maxDim);
+  if (prefetched?.key === key) return;
+  dropPrefetch();
+  if (prefetchWorker?.broken) prefetchWorker = null;
+  prefetchWorker ??= makeWorker();
+  if (!prefetchWorker) return; // never paint on the main thread just to guess ahead
+  const img = renderMotifAsync(source.motif, source.seed, maxDim, Math.round(maxDim / ART_ASPECT), prefetchWorker);
+  img.catch(() => {
+    if (prefetched?.img === img) prefetched = null;
+  });
+  prefetched = { key, img };
+}
+
+/** Drops a prefetched picture that is no longer wanted: frees its memory and stops unfinished work. */
+export function dropPrefetch(): void {
+  if (!prefetched) return;
+  prefetched = null;
+  if (prefetchWorker?.busy) {
+    prefetchWorker.terminate();
+    prefetchWorker = null;
+  }
+}
+
 /** The puzzle image at the requested maximum dimension. */
 export async function loadPuzzleImage(source: PuzzleSource, maxDim: number): Promise<AnyCanvas> {
+  const key = sourceKey(source, maxDim);
+  if (prefetched?.key === key) {
+    const p = prefetched.img;
+    prefetched = null;
+    try {
+      return await p;
+    } catch {
+      /* fall through and render again */
+    }
+  }
+  dropPrefetch();
+  return renderPuzzleImage(source, maxDim);
+}
+
+/** True when the picture is already generated (or being generated) in the background. */
+export function isPrefetched(source: PuzzleSource, maxDim: number): boolean {
+  return prefetched?.key === sourceKey(source, maxDim);
+}
+
+async function renderPuzzleImage(source: PuzzleSource, maxDim: number): Promise<AnyCanvas> {
   if (source.kind === 'motif') {
     const w = maxDim;
     const h = Math.round(w / ART_ASPECT);

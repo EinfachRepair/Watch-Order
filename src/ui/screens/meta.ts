@@ -15,7 +15,8 @@ import { localBoard, fetchOnline, boards, type LbEntry } from '../../core/leader
 import { dailyConfig, weekKey } from '../../core/challenges';
 import { settings, updateSettings, LANGS, type Settings, type Quality } from '../../core/settings';
 import { store } from '../../core/storage';
-import { TABLES, tableTexture } from '../../render/tableTextures';
+import { TABLES, cachedTableTexture } from '../../render/tableTextures';
+import { loadTableTexture } from '../../render/images';
 import { thumbnail, exportImage } from '../../render/images';
 import { saveImageFile, steamUnlock, nativeBridge, platformName } from '../../platform/platform';
 import { audio } from '../../audio/audio';
@@ -210,8 +211,10 @@ export function tablesScreen(): Screen {
       const owned = p.ownedTables.includes(def.id);
       const selected = settings().table === def.id;
       const sw = h('div', { class: 'table-swatch' });
-      const tex = tableTexture(def.id);
-      void canvasUrl(tex).then((u) => (sw.style.backgroundImage = `url(${u})`));
+      sw.style.backgroundColor = def.base;
+      void loadTableTexture(def.id)
+        .then(() => canvasUrl(cachedTableTexture(def.id)!))
+        .then((u) => (sw.style.backgroundImage = `url(${u})`));
       let action: HTMLElement;
       if (owned) action = h('button', { class: 'btn' + (selected ? ' primary' : ''), disabled: selected, onclick: () => { updateSettings({ table: def.id }); audio.play('ui'); render(); } }, selected ? '✓ ' + t('tables.selected') : t('tables.select'));
       else if (def.id === 'weekend') action = h('div', { class: 'chip gold' }, '🏆 ', t('tables.weekend'));

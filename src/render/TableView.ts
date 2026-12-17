@@ -4,7 +4,8 @@
  */
 import type { PuzzleModel, DropResult, Group } from '../core/puzzle';
 import { type PieceAtlas, atlasSlot } from './pieceAtlas';
-import { tableTexture } from './tableTextures';
+import { cachedTableTexture, tableBase } from './tableTextures';
+import { loadTableTexture } from './images';
 import { makeCanvas, ctx2d, type AnyCanvas } from '../art/kit';
 
 const COS = [1, 0, -1, 0];
@@ -302,7 +303,18 @@ export class TableView {
   }
 
   private tableRepeatPattern(): CanvasPattern | null {
-    if (!this.pattern) this.pattern = this.ctx.createPattern(tableTexture(this.tableId) as CanvasImageSource, 'repeat');
+    if (!this.pattern) {
+      const tex = cachedTableTexture(this.tableId);
+      if (!tex) {
+        // still being painted in the background: plain table colour until it arrives
+        const id = this.tableId;
+        void loadTableTexture(id).then(() => {
+          if (this.tableId === id) this.invalidate();
+        });
+        return null;
+      }
+      this.pattern = this.ctx.createPattern(tex as CanvasImageSource, 'repeat');
+    }
     return this.pattern;
   }
 
@@ -482,7 +494,7 @@ export class TableView {
       const texScale = Math.min(Math.max(0.4, (m.width / 2048) * 1.4) * 0.5, 1.6 / (s * dpr));
       pat.setTransform(new DOMMatrix([s * dpr * texScale, 0, 0, s * dpr * texScale, camX * dpr, camY * dpr]));
       ctx.fillStyle = pat;
-    } else ctx.fillStyle = '#6b4a2c';
+    } else ctx.fillStyle = tableBase(this.tableId);
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     // soft lamp light
     const lg = ctx.createRadialGradient(this.canvas.width * 0.5, this.canvas.height * 0.4, 0, this.canvas.width * 0.5, this.canvas.height * 0.5, Math.max(this.canvas.width, this.canvas.height) * 0.75);

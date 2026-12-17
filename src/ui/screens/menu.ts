@@ -4,9 +4,9 @@ import { t, lang } from '../../core/i18n';
 import { store } from '../../core/storage';
 import { getProfile, playerLevel, xpForLevel, dateKey } from '../../core/profile';
 import { dailyConfig, isWeekend, weekKey, msUntilWeekend } from '../../core/challenges';
-import { levelConfig, type PuzzleConfig } from '../../core/config';
+import { levelConfig, puzzleImageDim, type PuzzleConfig } from '../../core/config';
 import { settings } from '../../core/settings';
-import { thumbnail } from '../../render/images';
+import { thumbnail, prefetchPuzzleImage, loadTableTexture } from '../../render/images';
 import { platformName, quitApp } from '../../platform/platform';
 import { audio } from '../../audio/audio';
 import { playerName } from '../../net/multiplayer';
@@ -107,5 +107,11 @@ export function menuScreen(): Screen {
     ),
   );
   void lang;
-  return { el };
+  // while the player looks at the menu, paint the picture behind the main button (continue or play)
+  const pre = canContinue ? last! : levelConfig(nextLevel, false, settings().allowRotation);
+  const preTimer = window.setTimeout(() => {
+    void loadTableTexture(pre.table ?? settings().table).catch(() => {});
+    prefetchPuzzleImage(pre.source, puzzleImageDim(pre));
+  }, 1200);
+  return { el, destroy: () => clearTimeout(preTimer) };
 }
