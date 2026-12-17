@@ -52,6 +52,25 @@ wurden maschinennah erstellt und sollten vor dem Launch von Muttersprachlern geg
 2. Signing-Team setzen, `NSPhotoLibraryAddUsageDescription` für den Bildexport in `Info.plist` ergänzen.
 3. Archive → App Store Connect hochladen.
 
+## Spielname und Marke
+
+Vorab-Recherche (Dezember 2026, Websuche in App Store, Webseiten und US-Markenregister-Spiegel):
+kein Spiel, keine App und keine Marke mit dem Namen **„Puzzlara“** gefunden. Ähnliche, aber
+deutlich verschiedene Namen: *Puzzlal* (iPad-Puzzle-App), *Puzzrama* (Silhouetten-Puzzle),
+*Puzzlium* (physische Puzzles, US-Marke), *Puzzlerz* (US-Marke).
+
+Das ersetzt keine formale Prüfung. Vor dem Launch:
+1. Identitäts- und Ähnlichkeitsrecherche in **EUIPO eSearch**, **DPMA** (DPMAregister), **USPTO** und der
+   **WIPO Global Brand Database** – Nizza-Klassen **9** (Software/Spiele-Apps), **28** (Spiele)
+   und **41** (Online-Spiele/Unterhaltung).
+2. App-Store- und Steam-Suche nach gleich- oder ähnlich klingenden Titeln.
+3. Bei freiem Ergebnis: Unionsmarke (EUIPO) anmelden, Domain sichern.
+
+Falls umbenannt werden muss: `git grep -n Puzzlara` listet alle Stellen (Titel in `index.html`,
+`productName`/`appId` in `platforms/desktop/package.json`, `appName`/`appId` in
+`platforms/mobile/capacitor.config.json`, Logo-Text im Menü, Exportdateinamen, Speicher-Präfix
+`puzzlara.` – beim Präfix eine Migration der vorhandenen Spielstände einplanen).
+
 ## Datenschutz
 
 Alle Spielstände liegen lokal auf dem Gerät. Eigene Fotos verlassen das Gerät nie (IndexedDB).
