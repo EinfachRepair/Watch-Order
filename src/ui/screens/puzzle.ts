@@ -497,6 +497,8 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     if (settings().haptics) haptic(60);
     const duelWon = cfg.duel ? !aiDone : undefined;
     if (mp) mp.send({ t: 'finish', time: seconds });
+    // into the gallery first, so the "Museum" achievement sees this picture
+    addToGallery({ title, source: cfg.source, mode: cfg.mode, pieces: cfg.cols * cfg.rows, seconds, level: cfg.level });
     const rewards = recordCompletion({
       mode: cfg.mode,
       level: cfg.level,
@@ -513,7 +515,6 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       duel: cfg.duel && !aiDone ? { difficulty: cfg.duel, won: true } : undefined,
       rotation: cfg.rotation,
     });
-    addToGallery({ title, source: cfg.source, mode: cfg.mode, pieces: cfg.cols * cfg.rows, seconds, level: cfg.level });
     if (cfg.leaderboard && !cfg.relaxed) {
       const name = playerName();
       submitLocal(cfg.leaderboard, { name, time: seconds, ts: Date.now(), me: true });
@@ -655,7 +656,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     const p = getProfile();
     p.duel.losses++;
     saveProfile();
-    if (ai) submitLocal('duel-' + cfg.duel + '-ai', { name: `KI (${t('duel.' + cfg.duel)})`, time: Math.round(ai.elapsed), ts: Date.now() });
+    if (ai) submitLocal('duel-' + cfg.duel + '-ai', { name: `${t('duel.ai')} (${t('duel.' + cfg.duel)})`, time: Math.round(ai.elapsed), ts: Date.now() });
     let m: ModalHandle;
     const body = h('div', { class: 'col' },
       h('h2', null, '🤖 ', t('duel.lose')),

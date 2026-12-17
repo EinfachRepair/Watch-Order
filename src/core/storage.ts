@@ -18,7 +18,8 @@ function ls(): Storage | null {
 export const store = {
   get<T>(key: string, fallback: T): T {
     try {
-      const raw = ls()?.getItem(PREFIX + key) ?? memory.get(key) ?? null;
+      // memory holds what could not be written to disk this session – it is newer than the disk copy
+      const raw = memory.get(key) ?? ls()?.getItem(PREFIX + key) ?? null;
       return raw === null ? fallback : (JSON.parse(raw) as T);
     } catch {
       return fallback;
@@ -26,13 +27,22 @@ export const store = {
   },
   set(key: string, value: unknown): void {
     const raw = JSON.stringify(value);
-    try {
-      const s = ls();
-      if (s) s.setItem(PREFIX + key, raw);
-      else memory.set(key, raw);
-    } catch {
-      memory.set(key, raw); // quota exceeded → keep in memory for this session
+    const s = ls();
+    if (!s) {
+      memory.set(key, raw);
+      return;
     }
+    // quota exceeded → drop the oldest resumable puzzle saves (never the profile) and try again
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        s.setItem(PREFIX + key, raw);
+        memory.delete(key);
+        return;
+      } catch {
+        if (!evictOldestSave(s, key)) break;
+      }
+    }
+    memory.set(key, raw); // still no room → keep it for this session at least
   },
   remove(key: string): void {
     try {
@@ -53,6 +63,29 @@ export const store = {
     return out;
   },
 };
+
+/** Remove the least recently saved `save.*` entry other than `keep`; false if there is none. */
+function evictOldestSave(s: Storage, keep: string): boolean {
+  let oldest: string | null = null;
+  let oldestTs = Infinity;
+  for (let i = 0; i < s.length; i++) {
+    const k = s.key(i);
+    if (!k || !k.startsWith(PREFIX + 'save.') || k === PREFIX + keep) continue;
+    let ts = 0;
+    try {
+      ts = (JSON.parse(s.getItem(k) ?? '{}') as { ts?: number }).ts ?? 0;
+    } catch {
+      /* unreadable → evict first */
+    }
+    if (ts < oldestTs) {
+      oldestTs = ts;
+      oldest = k;
+    }
+  }
+  if (!oldest) return false;
+  s.removeItem(oldest);
+  return true;
+}
 
 // ---------- IndexedDB blobs ----------
 let dbPromise: Promise<IDBDatabase> | null = null;

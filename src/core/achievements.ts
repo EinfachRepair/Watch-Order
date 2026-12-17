@@ -1,6 +1,7 @@
 import type { Profile, CompletionInfo } from './profile';
 import { CATEGORIES } from '../art/catalog';
 import { TABLE_IDS_PURCHASABLE } from './tableIds';
+import { galleryEntries } from './gallery';
 
 export interface AchievementDef {
   id: string;
@@ -53,7 +54,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   A('custom_1', '📷', 100, ['Eigene Welt', 'Puzzle ein eigenes Bild.'], ['Your Own World', 'Solve a puzzle made from your own picture.'], (p) => p.stats.custom >= 1),
   A('mp_1', '🤝', 150, ['Gemeinsam', 'Spiele eine Mehrspieler-Partie.'], ['Together', 'Play a multiplayer game.'], (p) => p.stats.mp >= 1),
   A('export_1', '🖼️', 50, ['Kunstsammler', 'Exportiere ein Bild aus der Galerie.'], ['Art Collector', 'Export a picture from the gallery.'], (p) => p.stats.exports >= 1),
-  A('gallery_25', '🏛️', 300, ['Museum', 'Sammle 25 Bilder in deiner Galerie.'], ['Museum', 'Collect 25 pictures in your gallery.'], (p) => p.stats.solved >= 25),
+  A('gallery_25', '🏛️', 300, ['Museum', 'Sammle 25 Bilder in deiner Galerie.'], ['Museum', 'Collect 25 pictures in your gallery.'], () => galleryEntries().length >= 25),
   A('no_hint', '🎯', 300, ['Ohne Hilfe', 'Löse ein Puzzle mit 100+ Teilen ohne Tipp.'], ['No Help Needed', 'Solve a 100+ piece puzzle without hints.'], (p) => p.stats.noHintBig >= 1),
   A('speed', '⚡', 300, ['Blitzschnell', 'Löse ein Puzzle mit 50+ Teilen in unter 3 Minuten.'], ['Lightning Fast', 'Solve a 50+ piece puzzle in under 3 minutes.'], (p) => p.stats.fastest50 > 0 && p.stats.fastest50 < 180),
   A('relaxed_10', '🍵', 200, ['Tiefenentspannt', 'Löse 10 Puzzles im entspannten Modus.'], ['Deeply Relaxed', 'Solve 10 puzzles in relaxed mode.'], (p) => p.stats.relaxed >= 10),
