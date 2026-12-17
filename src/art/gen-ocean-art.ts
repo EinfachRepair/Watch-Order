@@ -51,13 +51,37 @@ export function coralReef(c: Ctx, W: number, H: number, rng: Rng): void {
     c.beginPath();
     c.ellipse(tx, ty, s, s * 0.75, 0, 0, Math.PI * 2);
     c.fill();
-    c.strokeStyle = 'rgba(40,30,15,0.6)';
-    c.lineWidth = s * 0.04;
-    for (let k = 0; k < 6; k++) {
+    // shell plates: a central row of hexagonal scutes, a row of plates either side, a rim
+    c.save();
+    c.beginPath();
+    c.ellipse(tx, ty, s * 0.97, s * 0.72, 0, 0, Math.PI * 2);
+    c.clip();
+    const plate = (px: number, py: number, rx: number, ry: number) => {
+      const pts: [number, number][] = [];
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        pts.push([px + Math.cos(a) * rx, py + Math.sin(a) * ry]);
+      }
+      const pg = c.createRadialGradient(px - rx * 0.3, py - ry * 0.3, 0, px, py, rx * 1.2);
+      pg.addColorStop(0, 'rgba(200,170,100,0.55)');
+      pg.addColorStop(1, 'rgba(90,64,34,0.1)');
+      polygon(c, pts, pg);
       c.beginPath();
-      c.ellipse(tx + rng.range(-0.4, 0.4) * s, ty + rng.range(-0.3, 0.3) * s, s * 0.25, s * 0.2, 0, 0, Math.PI * 2);
+      pts.forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy)));
+      c.closePath();
       c.stroke();
-    }
+    };
+    c.strokeStyle = 'rgba(46,32,16,0.75)';
+    c.lineWidth = s * 0.035;
+    c.lineJoin = 'round';
+    for (const k of [-1, 0, 1]) plate(tx + k * s * 0.5, ty, s * 0.28, s * 0.24);
+    for (const side of [-1, 1]) for (const k of [-0.75, -0.25, 0.25, 0.75]) plate(tx + k * s * 0.62, ty + side * s * 0.48, s * 0.22, s * 0.2);
+    c.restore();
+    c.strokeStyle = 'rgba(46,32,16,0.6)';
+    c.lineWidth = s * 0.03;
+    c.beginPath();
+    c.ellipse(tx, ty, s * 0.9, s * 0.66, 0, 0, Math.PI * 2);
+    c.stroke();
   }
   sparkles(c, rng, W, H, 140, [220, 250, 255], 0.2, 1);
   grain(c, W, H, 0.04, 34);
