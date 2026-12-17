@@ -143,7 +143,7 @@ export class MpSession {
 }
 
 export function playerName(): string {
-  return settings().playerName.trim() || (settings().lang === 'de' ? 'Spieler' : 'Player') + '-' + Math.floor(Math.random() * 900 + 100);
+  return settings().playerName.trim() || (({ de: 'Spieler', fr: 'Joueur', es: 'Jugador', it: 'Giocatore', pt: 'Jogador' } as Record<string, string>)[settings().lang] ?? 'Player') + '-' + Math.floor(Math.random() * 900 + 100);
 }
 
 /** Server URL: settings, or the host the game is served from (dev/LAN), or localhost. */

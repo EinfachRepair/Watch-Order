@@ -1,12 +1,19 @@
 import { h, clear, toast, modal, confirmDialog, type ModalHandle } from '../dom';
 import { app, type Screen, pageScreen } from '../app';
-import { t, lang, fmtTime, fmtDate } from '../../core/i18n';
+import { t, L, achName, motifName, fmtTime, fmtDate } from '../../core/i18n';
+import type { PuzzleSource } from '../../core/config';
+
+/** Motif titles follow the current language; own photos keep their file name. */
+function galleryTitle(e: { title: string; source: PuzzleSource }): string {
+  return e.source.kind === 'motif' ? motifName(e.source.motif) : e.title;
+}
+import { LANGUAGE_NAMES } from '../../core/i18n-extra';
 import { getProfile, saveProfile, resetProfile, playerLevel, spendCoins, checkAchievements } from '../../core/profile';
 import { ACHIEVEMENTS } from '../../core/achievements';
 import { galleryEntries, removeFromGallery, type GalleryEntry } from '../../core/gallery';
 import { localBoard, fetchOnline, boards, type LbEntry } from '../../core/leaderboard';
 import { dailyConfig, weekKey } from '../../core/challenges';
-import { settings, updateSettings, type Settings, type Quality } from '../../core/settings';
+import { settings, updateSettings, LANGS, type Settings, type Quality } from '../../core/settings';
 import { store } from '../../core/storage';
 import { TABLES, tableTexture } from '../../render/tableTextures';
 import { thumbnail, exportImage } from '../../render/images';
@@ -26,7 +33,7 @@ async function exportEntry(e: GalleryEntry, width: number): Promise<void> {
   p.stats.exports++;
   saveProfile();
   for (const a of checkAchievements()) {
-    toast(`${t('ach.unlocked')}: ${a.name[lang()]}`, a.icon, 3500);
+    toast(`${t('ach.unlocked')}: ${achName(a)}`, a.icon, 3500);
     steamUnlock(a.steam);
   }
   toast(t('complete.exported'), '🖼');
@@ -66,7 +73,7 @@ export function galleryScreen(): Screen {
     for (const e of list) {
       const img = h('div', { class: 'gimg' });
       void thumbnail(e.source, 420).then((u) => u && (img.style.backgroundImage = `url(${u})`));
-      const item = h('div', { class: 'gitem' }, img, h('div', { class: 'gmeta' }, h('strong', null, e.title), h('div', { class: 'muted small' }, t('gallery.solved', { d: fmtDate(e.solvedAt), t: fmtTime(e.seconds) }), ` · ${e.pieces} ${t('common.pieces')}`)));
+      const item = h('div', { class: 'gitem' }, img, h('div', { class: 'gmeta' }, h('strong', null, galleryTitle(e)), h('div', { class: 'muted small' }, t('gallery.solved', { d: fmtDate(e.solvedAt), t: fmtTime(e.seconds) }), ` · ${e.pieces} ${t('common.pieces')}`)));
       img.addEventListener('click', () => view(e));
       item.appendChild(
         h('div', { class: 'gactions' },
@@ -85,7 +92,7 @@ export function galleryScreen(): Screen {
   };
 
   function view(e: GalleryEntry): void {
-    const img = h('img', { alt: e.title }) as HTMLImageElement;
+    const img = h('img', { alt: galleryTitle(e) }) as HTMLImageElement;
     void thumbnail(e.source, Math.min(1920, Math.round(window.innerWidth * devicePixelRatio))).then((u) => (img.src = u));
     const sel = h('select', { 'aria-label': t('complete.exportRes') }) as HTMLSelectElement;
     const opts: [string, string][] = e.source.kind === 'motif' ? [['1920', 'Full HD'], ['3840', '4K UHD'], ['7680', '8K']] : [['0', 'Original']];
@@ -102,7 +109,7 @@ export function galleryScreen(): Screen {
       }
       btn.removeAttribute('disabled');
     });
-    m = modal(h('div', { class: 'col viewer' }, img, h('div', { class: 'row between wrap' }, h('div', null, h('strong', null, e.title), h('div', { class: 'muted small' }, t('gallery.solved', { d: fmtDate(e.solvedAt), t: fmtTime(e.seconds) }))), h('div', { class: 'row wrap' }, sel, btn, h('button', { class: 'btn ghost', onclick: () => m.close() }, t('common.close'))))), { className: 'wide' });
+    m = modal(h('div', { class: 'col viewer' }, img, h('div', { class: 'row between wrap' }, h('div', null, h('strong', null, galleryTitle(e)), h('div', { class: 'muted small' }, t('gallery.solved', { d: fmtDate(e.solvedAt), t: fmtTime(e.seconds) }))), h('div', { class: 'row wrap' }, sel, btn, h('button', { class: 'btn ghost', onclick: () => m.close() }, t('common.close'))))), { className: 'wide' });
   }
 
   render();
@@ -121,7 +128,7 @@ export function achievementsScreen(): Screen {
     cards.appendChild(
       h('div', { class: 'card ach' + (ts ? '' : ' off') },
         h('div', { class: 'ai' }, a.icon),
-        h('div', { class: 'grow' }, h('strong', null, a.name[lang()]), h('div', { class: 'muted small' }, a.desc[lang()]), h('div', { class: 'small' }, ts ? '✓ ' + fmtDate(ts) : `🪙 ${a.coins}`)),
+        h('div', { class: 'grow' }, h('strong', null, achName(a)), h('div', { class: 'muted small' }, L(a.desc, `achv.${a.id}.desc`)), h('div', { class: 'small' }, ts ? '✓ ' + fmtDate(ts) : `🪙 ${a.coins}`)),
       ),
     );
   }
@@ -215,11 +222,11 @@ export function tablesScreen(): Screen {
           p.ownedTables.push(def.id);
           saveProfile();
           audio.play('coin');
-          for (const a of checkAchievements()) toast(`${t('ach.unlocked')}: ${a.name[lang()]}`, a.icon, 3500);
+          for (const a of checkAchievements()) toast(`${t('ach.unlocked')}: ${achName(a)}`, a.icon, 3500);
           updateSettings({ table: def.id });
           render();
         } }, t('tables.buy', { p: def.price }));
-      body.appendChild(h('div', { class: 'card' }, sw, h('div', { class: 'row between' }, h('strong', null, def.name[lang()]), owned ? h('span', { class: 'muted small' }, t('tables.owned')) : null), action));
+      body.appendChild(h('div', { class: 'card' }, sw, h('div', { class: 'row between' }, h('strong', null, L(def.name, 'table.' + def.id)), owned ? h('span', { class: 'muted small' }, t('tables.owned')) : null), action));
     }
   };
   render();
@@ -273,7 +280,7 @@ export function settingsScreen(): Screen {
 
   body.append(
     h('div', { class: 'section-title' }, t('settings.general')),
-    row(t('settings.lang'), select('lang', [['de', 'Deutsch'], ['en', 'English']], () => app.refresh())),
+    row(t('settings.lang'), select('lang', LANGS.map((l) => [l, LANGUAGE_NAMES[l]] as [string, string]), () => app.refresh())),
     row(t('settings.name'), text('playerName', 'Puzzler')),
     platformName() === 'electron' && nativeBridge()?.setFullscreen
       ? row(t('settings.fullscreen'), (() => { const b = h('button', { class: 'switch' + (document.fullscreenElement ? ' on' : '') }); b.addEventListener('click', () => { const on = !b.classList.contains('on'); nativeBridge()!.setFullscreen!(on); b.classList.toggle('on', on); }); return b; })())

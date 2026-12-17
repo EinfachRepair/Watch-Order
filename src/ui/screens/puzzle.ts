@@ -1,6 +1,6 @@
 import { h, toast, modal, type ModalHandle, stars as starsEl } from '../dom';
 import { app, type Screen, pieceIcon } from '../app';
-import { t, fmtTime, lang } from '../../core/i18n';
+import { t, fmtTime, achName } from '../../core/i18n';
 import { settings, imageWidth, updateSettings } from '../../core/settings';
 import { store } from '../../core/storage';
 import { type PuzzleConfig, motifTitle, levelConfig } from '../../core/config';
@@ -67,7 +67,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
   let fitTimer = 0;
   let pauseModal: ModalHandle | null = null;
   const offs: (() => void)[] = [];
-  const title = motifTitle(cfg, lang());
+  const title = motifTitle(cfg);
 
   // ---------- HUD ----------
   const timerEl = h('span', null, '0:00');
@@ -477,7 +477,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     list.forEach((a, i) =>
       setTimeout(() => {
         audio.play('achievement');
-        toast(`${t('ach.unlocked')}: ${a.name[lang()]}`, a.icon, 3800);
+        toast(`${t('ach.unlocked')}: ${achName(a)}`, a.icon, 3800);
         steamUnlock(a.steam);
       }, 1800 + i * 1200),
     );

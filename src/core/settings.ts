@@ -1,7 +1,8 @@
 import { store } from './storage';
 
 export type Quality = 'auto' | 'medium' | 'high' | 'ultra';
-export type Lang = 'de' | 'en';
+export type Lang = 'de' | 'en' | 'fr' | 'es' | 'it' | 'pt';
+export const LANGS: Lang[] = ['de', 'en', 'fr', 'es', 'it', 'pt'];
 
 export interface Settings {
   lang: Lang;
@@ -23,7 +24,8 @@ export interface Settings {
 
 function defaultLang(): Lang {
   try {
-    return navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en';
+    const pref = (navigator.languages?.length ? navigator.languages : [navigator.language]).map((l) => l.toLowerCase().slice(0, 2));
+    return (pref.find((l) => (LANGS as string[]).includes(l)) as Lang | undefined) ?? 'en';
   } catch {
     return 'de';
   }

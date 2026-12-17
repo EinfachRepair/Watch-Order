@@ -30,6 +30,10 @@ Store-Checkliste: Capsule-Grafiken (aus den Motiven exportierbar, 8K-Export), Tr
 (USK 0 / PEGI 3 – keine Gewalt, keine In-App-Käufe mit Echtgeld), Steam Deck: Touchscreen-Bedienung und große Schaltflächen.
 In Steamworks unter *Controller-Unterstützung* „Keine“ angeben – das Spiel wird bewusst nur mit Maus,
 Tastatur und Touch gesteuert (keine Gamepad-/Controller-Steuerung).
+Sprachen (Steam *Unterstützte Sprachen*, Play Console / App Store Connect *Lokalisierungen*): Deutsch,
+Englisch, Französisch, Spanisch (Spanien), Italienisch, Portugiesisch (Brasilien) – jeweils Benutzeroberfläche,
+kein Audio/Untertitel. Store-Texte für FR/ES/IT/PT-BR müssen separat übersetzt werden; die Spieltexte
+wurden maschinennah erstellt und sollten vor dem Launch von Muttersprachlern gegengelesen werden.
 
 ## Android (Google Play)
 

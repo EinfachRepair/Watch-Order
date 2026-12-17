@@ -1,7 +1,7 @@
 import type { AIDifficulty } from './ai';
 import type { CategoryId } from '../art/catalog';
 import { getLevel, timeTargets, type LevelSpec } from './levels';
-import { MOTIF_BY_ID } from '../art/catalog';
+import { motifName } from './i18n';
 
 export type PuzzleSource =
   | { kind: 'motif'; motif: string; seed: number }
@@ -70,7 +70,7 @@ export function levelConfig(level: number, relaxed: boolean, allowRotation: bool
   };
 }
 
-export function motifTitle(cfg: PuzzleConfig, lang: 'de' | 'en'): string {
+export function motifTitle(cfg: PuzzleConfig): string {
   if (cfg.source.kind !== 'motif') return cfg.source.name;
-  return MOTIF_BY_ID[cfg.source.motif]?.name[lang] ?? cfg.source.motif;
+  return motifName(cfg.source.motif);
 }

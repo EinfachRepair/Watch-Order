@@ -20,7 +20,7 @@ src/
     leaderboard.ts   lokale + Online-Bestenlisten
     gallery.ts       persönliche Galerie (Motive werden bei Bedarf neu gerendert → beliebige Auflösung)
     packs.ts         lizenzierte Inhaltspakete mit Lizenzvalidierung
-    settings.ts, storage.ts (localStorage + IndexedDB), i18n.ts (DE/EN)
+    settings.ts, storage.ts (localStorage + IndexedDB), i18n.ts (DE/EN) + i18n-extra.ts (FR/ES/IT/PT-BR)
   art/         prozedurale Motive (auflösungsunabhängig), Werkzeugkasten (Noise, Wolken, Berge, Heightfield …)
   render/      Teile-Atlas (Bevel-Licht, Schatten, Mipmaps), TableView (Kamera, Eingabe, Animationen),
                Bilder laden/Thumbnails/Export, Tisch-Texturen
@@ -58,5 +58,5 @@ tools/         Asset-/Lizenzprüfung, Build-Kopierhilfe
 * **Mehr Level:** `BASE_LEVELS` erhöhen – `getLevel(n)` funktioniert für jede Zahl; ab Level 891
   bleiben es 1.000 Teile, Schwierigkeit steigt weiter über Formvarianz und Mischart.
 * **Mehr Motive:** siehe [CONTENT_PACKS.md](CONTENT_PACKS.md).
-* **Neue Sprachen:** Wörterbuch in `src/core/i18n.ts` ergänzen.
+* **Neue Sprachen:** Code in `Lang`/`LANGS` (`src/core/settings.ts`) eintragen, Wörterbuch in `src/core/i18n-extra.ts` anlegen (UI-Texte + Namen für Motive, Kategorien, Schwierigkeiten, Tische, Erfolge) und in `EXTRA_DICTS`, `LANGUAGE_NAMES`, `LOCALES` registrieren. `tests/i18n.test.ts` prüft Vollständigkeit und Platzhalter. Inhaltsnamen aus Content-Packs fallen auf Englisch zurück.
 * **Neue Tische:** `TABLES` + Generator in `src/render/tableTextures.ts`.

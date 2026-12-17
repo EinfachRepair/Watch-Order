@@ -3,7 +3,6 @@
  */
 import { Rng, mixSeed } from '../core/rng';
 import { type AnyCanvas, makeCanvas, ctx2d, type Ctx } from './kit';
-import { MOTIF_BY_ID } from './catalog';
 import * as L from './gen-landscape';
 import * as S from './gen-sky';
 import * as N from './gen-nature';
@@ -87,8 +86,4 @@ export function renderMotif(id: string, seed: number, W: number, H: number): Any
   c.imageSmoothingEnabled = true;
   gen(c, W, H, new Rng(mixSeed(seed, id)));
   return canvas;
-}
-
-export function motifName(id: string, lang: 'de' | 'en'): string {
-  return MOTIF_BY_ID[id]?.name[lang] ?? id;
 }

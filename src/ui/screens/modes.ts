@@ -1,6 +1,6 @@
 import { h, clear, toast, stars as starsEl } from '../dom';
 import { app, type Screen, pageScreen } from '../app';
-import { t, lang, fmtTime } from '../../core/i18n';
+import { t, L, contentLang, motifName, fmtTime } from '../../core/i18n';
 import { getProfile, dateKey } from '../../core/profile';
 import { dailyConfig, weekendConfig, isWeekend, msUntilWeekend, weekKey } from '../../core/challenges';
 import { sourceId, type PuzzleConfig, type PuzzleSource } from '../../core/config';
@@ -96,7 +96,7 @@ export function challengesScreen(tab: 'daily' | 'weekend' = 'daily'): Screen {
           h('div', { class: 'row wrap', style: 'align-items:stretch' },
             h('div', { style: 'flex:1 1 360px;min-width:260px;border-radius:12px;overflow:hidden' }, thumbDiv(cfg.source, 720)),
             h('div', { class: 'col', style: 'flex:1 1 260px' },
-              h('h2', { style: 'margin:0' }, MOTIF_BY_ID[(cfg.source as { motif: string }).motif].name[lang()]),
+              h('h2', { style: 'margin:0' }, motifName((cfg.source as { motif: string }).motif)),
               h('div', { class: 'muted' }, t('daily.desc')),
               h('div', { class: 'row wrap' },
                 h('span', { class: 'chip' }, `🧩 ${cfg.cols * cfg.rows} ${t('common.pieces')}`),
@@ -226,14 +226,14 @@ export function freeScreen(): Screen {
     const list = MOTIFS.filter((m) => cat === 'all' || m.category === cat);
     for (const m of list) {
       const seed = hashString('free-' + m.id);
-      const item = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv({ kind: 'motif', motif: m.id, seed }, 360), h('div', { class: 'gmeta' }, m.name[lang()]));
+      const item = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv({ kind: 'motif', motif: m.id, seed }, 360), h('div', { class: 'gmeta' }, L(m.name, 'motif.' + m.id)));
       item.addEventListener('click', () => go({ kind: 'motif', motif: m.id, seed: Math.random() < 0.5 ? seed : randomSeed() }, ART_ASPECT));
       grid.appendChild(item);
     }
   };
   const renderCats = () => {
     clear(catBar);
-    const opts: [CategoryId | 'all', string][] = [['all', t('common.all')], ...CATEGORIES.map((c) => [c.id, `${c.icon} ${c.name[lang()]}`] as [CategoryId, string])];
+    const opts: [CategoryId | 'all', string][] = [['all', t('common.all')], ...CATEGORIES.map((c) => [c.id, `${c.icon} ${L(c.name, 'cat.' + c.id)}`] as [CategoryId, string])];
     for (const [id, label] of opts) catBar.appendChild(h('button', { class: 'btn small' + (cat === id ? ' primary' : ''), onclick: () => { cat = id; renderCats(); renderGrid(); } }, label));
   };
   renderCats();
@@ -246,12 +246,12 @@ export function freeScreen(): Screen {
     for (const pack of packs) {
       const g = h('div', { class: 'gallery-grid' });
       for (const img of pack.images) {
-        const src = packSource(pack, img, lang());
-        const it = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv(src, 360), h('div', { class: 'gmeta' }, img.title[lang()], h('div', { class: 'muted small' }, `© ${img.author} · ${img.license}`)));
+        const src = packSource(pack, img, contentLang());
+        const it = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv(src, 360), h('div', { class: 'gmeta' }, img.title[contentLang()], h('div', { class: 'muted small' }, `© ${img.author} · ${img.license}`)));
         it.addEventListener('click', () => go(src, src.kind === 'pack' ? src.aspect : ART_ASPECT));
         g.appendChild(it);
       }
-      packsEl.append(h('h3', { style: 'margin:8px 0 0' }, '📦 ', pack.name[lang()]), g);
+      packsEl.append(h('h3', { style: 'margin:8px 0 0' }, '📦 ', pack.name[contentLang()]), g);
     }
   });
 

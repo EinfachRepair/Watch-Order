@@ -1,13 +1,12 @@
 import { h, clear, stars as starsEl } from '../dom';
 import { app, type Screen, topbar } from '../app';
-import { t, lang, fmtTime } from '../../core/i18n';
+import { t, L, motifName, fmtTime } from '../../core/i18n';
 import { getProfile } from '../../core/profile';
 import { getLevel, BASE_LEVELS, LEVELS_PER_TIER, DIFFICULTIES } from '../../core/levels';
 import { levelConfig } from '../../core/config';
 import { settings } from '../../core/settings';
 import { store } from '../../core/storage';
 import { thumbnail } from '../../render/images';
-import { MOTIF_BY_ID } from '../../art/catalog';
 import { audio } from '../../audio/audio';
 
 /** Campaign: 100 chapters à 10 levels (and beyond – levels are generated for any number). */
@@ -75,7 +74,7 @@ export function levelsScreen(chapterArg?: number): Screen {
       h(
         'div',
         { class: 'row between wrap' },
-        h('div', null, h('h2', { style: 'margin:0' }, t('levels.chapter', { n: chapter + 1 })), h('div', { class: 'row small muted' }, h('span', { class: 'diff-tag', style: `background:${d.color}` }, d[lang()]), `${spec0.cols}×${spec0.rows} = ${spec0.pieces} ${t('common.pieces')}`, spec0.rotation ? ` · ↻ ${t('common.rotation')}` : '')),
+        h('div', null, h('h2', { style: 'margin:0' }, t('levels.chapter', { n: chapter + 1 })), h('div', { class: 'row small muted' }, h('span', { class: 'diff-tag', style: `background:${d.color}` }, L(d, 'diff.' + d.id)), `${spec0.cols}×${spec0.rows} = ${spec0.pieces} ${t('common.pieces')}`, spec0.rotation ? ` · ↻ ${t('common.rotation')}` : '')),
         h('div', { class: 'row wrap' }, seg, h('button', { class: 'btn', onclick: () => { chapter = currentChapter; renderList(); renderMain(); } }, '⌖ ', t('levels.jump'))),
       ),
     );
@@ -90,7 +89,7 @@ export function levelsScreen(chapterArg?: number): Screen {
         { class: 'level-card' + (locked ? ' locked' : '') + (l === p.maxUnlocked ? ' current' : ''), role: 'button', tabindex: locked ? '-1' : '0', 'aria-label': `${t('common.level')} ${l}` },
         thumb,
         locked ? h('div', { class: 'lock' }, '🔒') : null,
-        h('div', { class: 'linfo' }, h('span', null, `${spec.pieces} ${t('common.pieces')}`), rec ? starsEl(rec.stars) : h('span', null, MOTIF_BY_ID[spec.motif]?.name[lang()] ?? '')),
+        h('div', { class: 'linfo' }, h('span', null, `${spec.pieces} ${t('common.pieces')}`), rec ? starsEl(rec.stars) : h('span', null, motifName(spec.motif))),
       );
       if (rec) card.title = `${t('common.best')}: ${fmtTime(rec.best)}`;
       const start = () => {

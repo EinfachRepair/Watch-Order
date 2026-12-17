@@ -1,4 +1,6 @@
-import { settings } from './settings';
+import { settings, type Lang } from './settings';
+import { EXTRA_DICTS, LOCALES } from './i18n-extra';
+import { MOTIF_BY_ID } from '../art/catalog';
 
 type Dict = Record<string, string>;
 
@@ -390,7 +392,7 @@ const en: Dict = {
   'tables.noCoins': 'Not enough coins',
 };
 
-const DICTS: Record<string, Dict> = { de, en };
+const DICTS: Record<string, Dict> = { de, en, ...EXTRA_DICTS };
 
 export function t(key: string, params?: Record<string, string | number>): string {
   const lang = settings().lang;
@@ -399,8 +401,32 @@ export function t(key: string, params?: Record<string, string | number>): string
   return s;
 }
 
-export function lang(): 'de' | 'en' {
-  return settings().lang;
+export function lang(): Lang {
+  return DICTS[settings().lang] ? settings().lang : 'en';
+}
+
+/** Language for bilingual content objects ({de, en}): German stays German, everything else falls back to English. */
+export function contentLang(): 'de' | 'en' {
+  return lang() === 'de' ? 'de' : 'en';
+}
+
+/**
+ * Localised name of a content object (motif, category, achievement, table …).
+ * `key` points to an entry in the additional language dictionaries (e.g. `motif.aurora`).
+ */
+export function L(n: { de: string; en: string }, key?: string): string {
+  const l = lang();
+  if (l === 'de' || l === 'en') return n[l];
+  return (key && DICTS[l]?.[key]) || n.en;
+}
+
+export function motifName(id: string): string {
+  const m = MOTIF_BY_ID[id];
+  return m ? L(m.name, 'motif.' + id) : id;
+}
+
+export function achName(a: { id: string; name: { de: string; en: string } }): string {
+  return L(a.name, `achv.${a.id}.name`);
 }
 
 export function fmtTime(sec: number): string {
@@ -413,7 +439,7 @@ export function fmtTime(sec: number): string {
 }
 
 export function fmtDate(ts: number): string {
-  return new Date(ts).toLocaleDateString(lang() === 'de' ? 'de-DE' : 'en-GB');
+  return new Date(ts).toLocaleDateString(LOCALES[lang()] ?? 'en-GB');
 }
 
 export const DICTIONARIES = DICTS;
