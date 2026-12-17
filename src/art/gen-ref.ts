@@ -719,7 +719,7 @@ export function cherryBlossom(c: Ctx, W: number, H: number, rng: Rng): void {
 // ------------------------------------------------------------------ alpine lake
 
 /** Spruce/fir with drooping branch tiers, lit from one side. */
-export function fir(c: Ctx, rng: Rng, x: number, base: number, h: number, col: RGB, lightLeft: boolean, haze?: RGB, hazeA = 0): void {
+export function fir(c: Ctx, rng: Rng, x: number, base: number, h: number, col: RGB, lightLeft: boolean, haze?: RGB, hazeA = 0, snow = 0, widthMul = 1): void {
   const top = base - h;
   const tint = (k: RGB) => (haze ? mix(k, haze, hazeA) : k);
   c.strokeStyle = rgba(tint([52, 38, 30]));
@@ -732,11 +732,11 @@ export function fir(c: Ctx, rng: Rng, x: number, base: number, h: number, col: R
   for (let y = top; y < base - h * 0.04; y += step * rng.range(0.8, 1.2)) {
     const t = (y - top) / h;
     for (const side of [-1, 1]) {
-      const half = h * 0.19 * Math.pow(Math.min(1, t * 1.2), 0.8) * rng.range(0.6, 1.2) + h * 0.006;
+      const half = (h * 0.19 * Math.pow(Math.min(1, t * 1.2), 0.8) * rng.range(0.6, 1.2) + h * 0.006) * widthMul;
       const lit = (side === -1) === lightLeft;
       const shadeAmt = (lit ? 0.1 : -0.32) - t * 0.18 + rng.range(-0.08, 0.08);
       const tipX = x + side * half;
-      const tipY = y + half * rng.range(0.25, 0.7);
+      const tipY = Math.min(y + half * rng.range(0.25, 0.7), base - h * 0.02);
       c.fillStyle = rgba(tint(shade(col, shadeAmt)));
       c.beginPath();
       c.moveTo(x, y - step * 0.3);
@@ -744,6 +744,15 @@ export function fir(c: Ctx, rng: Rng, x: number, base: number, h: number, col: R
       c.quadraticCurveTo(x + side * half * 0.5, y + step * 1.4, x, y + step * 1.6);
       c.closePath();
       c.fill();
+      if (snow > 0 && rng.chance(snow)) {
+        // snow lying on the upper side of the branch
+        c.strokeStyle = rgba(tint(lit ? [250, 252, 255] : [196, 210, 232]));
+        c.lineWidth = Math.max(1, step * rng.range(0.5, 0.9));
+        c.beginPath();
+        c.moveTo(x + side * half * 0.1, y - step * 0.15);
+        c.quadraticCurveTo(x + side * half * 0.55, y - step * 0.05, x + side * half * rng.range(0.7, 0.95), tipY - step * 0.2);
+        c.stroke();
+      }
       if (h > 60) {
         // needle tufts along the upper edge
         c.strokeStyle = rgba(tint(shade(col, shadeAmt + 0.22)), 0.7);
@@ -1016,4 +1025,337 @@ export function autumnLake(c: Ctx, W: number, H: number, rng: Rng): void {
   c.globalCompositeOperation = 'source-over';
   grain(c, W, H, 0.03, 43);
   vignette(c, W, H, 0.22);
+}
+
+// ------------------------------------------------------------------ christmas village
+
+function fairyLight(c: Ctx, x: number, y: number, r: number, col: RGB): void {
+  glow(c, x, y, r * 6, col, 0.35);
+  c.fillStyle = rgba(mix(col, [255, 255, 240], 0.6));
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+}
+
+/** Lights hanging in a sagging garland between two points. */
+function lightGarland(c: Ctx, rng: Rng, x1: number, y1: number, x2: number, y2: number, sag: number, r: number, col: RGB): void {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const count = Math.max(3, Math.round(len / (r * 7)));
+  for (let i = 0; i <= count; i++) {
+    const t = i / count;
+    fairyLight(c, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * sag, r * rng.range(0.8, 1.2), col);
+  }
+}
+
+function glowWindow(c: Ctx, x: number, y: number, w: number, h: number, arch: boolean): void {
+  glow(c, x + w / 2, y + h / 2, Math.max(w, h) * 1.6, [255, 170, 80], 0.45);
+  c.fillStyle = 'rgb(58,40,30)';
+  c.fillRect(x - w * 0.12, y - h * 0.08, w * 1.24, h * 1.16);
+  const g = c.createRadialGradient(x + w / 2, y + h * 0.6, 0, x + w / 2, y + h * 0.6, Math.max(w, h) * 0.8);
+  g.addColorStop(0, 'rgb(255,236,170)');
+  g.addColorStop(0.6, 'rgb(255,190,96)');
+  g.addColorStop(1, 'rgb(214,120,50)');
+  c.fillStyle = g;
+  c.beginPath();
+  if (arch) {
+    c.moveTo(x, y + h);
+    c.lineTo(x, y + w / 2);
+    c.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0);
+    c.lineTo(x + w, y + h);
+  } else c.rect(x, y, w, h);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = 'rgba(70,46,30,0.9)';
+  c.lineWidth = Math.max(1, w * 0.08);
+  c.beginPath();
+  c.moveTo(x + w / 2, y + (arch ? w * 0.1 : 0));
+  c.lineTo(x + w / 2, y + h);
+  for (let k = 1; k < 3; k++) {
+    c.moveTo(x, y + (h * k) / 3);
+    c.lineTo(x + w, y + (h * k) / 3);
+  }
+  c.stroke();
+  // snow on the sill
+  c.fillStyle = 'rgb(240,244,252)';
+  c.beginPath();
+  c.ellipse(x + w / 2, y + h + h * 0.06, w * 0.68, h * 0.07, 0, Math.PI, 0);
+  c.fill();
+}
+
+/** Snow-laden roof edge: a thick white band with a lumpy underside. */
+function snowEdge(c: Ctx, rng: Rng, x1: number, y1: number, x2: number, y2: number, t: number): void {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const steps = Math.max(6, Math.round(len / (t * 0.6)));
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const px = x1 + (x2 - x1) * u;
+    const py = y1 + (y2 - y1) * u;
+    const r = t * rng.range(0.5, 0.95);
+    const g = c.createRadialGradient(px - r * 0.3, py - r * 0.4, r * 0.1, px, py, r);
+    g.addColorStop(0, 'rgb(255,255,255)');
+    g.addColorStop(0.75, 'rgb(234,240,250)');
+    g.addColorStop(1, 'rgb(214,224,242)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(px, py, r, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+function snowHouse(c: Ctx, rng: Rng, cx: number, baseY: number, sc: number, H: number, lights: RGB): void {
+  const w = H * 0.34 * sc;
+  const wallH = H * 0.24 * sc;
+  const roofH = H * 0.24 * sc;
+  const d = w * 0.45;
+  const lean = 0.32;
+  const ov = w * 0.08;
+  const wall: RGB = rng.pick([[104, 72, 52], [92, 66, 50], [120, 92, 70]]);
+  const top = baseY - wallH;
+  // side wall receding to the right
+  polygon(c, [[cx + w / 2, baseY], [cx + w / 2 + d, baseY - d * lean], [cx + w / 2 + d, top - d * lean], [cx + w / 2, top]], rgba(shade(wall, -0.35)));
+  // facade + gable
+  polygon(c, [[cx - w / 2, baseY], [cx - w / 2, top], [cx, top - roofH], [cx + w / 2, top], [cx + w / 2, baseY]], rgba(wall));
+  // half-timber beams
+  c.strokeStyle = rgba(shade(wall, -0.45));
+  c.lineWidth = Math.max(1, w * 0.025);
+  c.beginPath();
+  c.moveTo(cx - w / 2, top);
+  c.lineTo(cx + w / 2, top);
+  c.moveTo(cx - w / 2, baseY - wallH * 0.5);
+  c.lineTo(cx + w / 2, baseY - wallH * 0.5);
+  for (const k of [-0.5, -0.17, 0.17, 0.5]) {
+    c.moveTo(cx + k * w, top);
+    c.lineTo(cx + k * w, baseY);
+  }
+  c.moveTo(cx - w * 0.3, top);
+  c.lineTo(cx, top - roofH * 0.55);
+  c.lineTo(cx + w * 0.3, top);
+  c.stroke();
+  // windows and door
+  const ww = w * 0.16;
+  glowWindow(c, cx - w * 0.4, baseY - wallH * 0.92, ww, wallH * 0.32, true);
+  glowWindow(c, cx + w * 0.24, baseY - wallH * 0.92, ww, wallH * 0.32, true);
+  glowWindow(c, cx - ww * 0.6, top - roofH * 0.42, ww * 1.2, roofH * 0.3, true);
+  glowWindow(c, cx + w / 2 + d * 0.3, baseY - wallH * 0.85 - d * 0.3 * lean, ww * 0.7, wallH * 0.28, false);
+  const dw = w * 0.2;
+  const dh = wallH * 0.42;
+  glow(c, cx, baseY - dh * 0.5, dw * 2, [255, 170, 80], 0.35);
+  c.fillStyle = 'rgb(70,42,30)';
+  c.beginPath();
+  c.moveTo(cx - dw / 2, baseY);
+  c.lineTo(cx - dw / 2, baseY - dh + dw / 2);
+  c.arc(cx, baseY - dh + dw / 2, dw / 2, Math.PI, 0);
+  c.lineTo(cx + dw / 2, baseY);
+  c.fill();
+  // wreath
+  c.strokeStyle = 'rgb(40,80,44)';
+  c.lineWidth = Math.max(1, dw * 0.12);
+  c.beginPath();
+  c.arc(cx, baseY - dh * 0.68, dw * 0.22, 0, Math.PI * 2);
+  c.stroke();
+  // roof: snowy slab on the right, thick snow on the gable edges
+  const rt = top - roofH;
+  const g = c.createLinearGradient(cx, rt, cx + w / 2 + d, top);
+  g.addColorStop(0, 'rgb(250,252,255)');
+  g.addColorStop(1, 'rgb(196,208,232)');
+  polygon(c, [[cx, rt], [cx + d, rt - d * lean], [cx + w / 2 + ov + d, top - d * lean + ov * 0.6], [cx + w / 2 + ov, top + ov * 0.6]], g);
+  const t = H * 0.022 * sc;
+  snowEdge(c, rng, cx - w / 2 - ov, top + ov * 0.6, cx, rt, t);
+  snowEdge(c, rng, cx, rt, cx + w / 2 + ov, top + ov * 0.6, t);
+  snowEdge(c, rng, cx, rt, cx + d, rt - d * lean, t * 0.8);
+  // chimney
+  if (rng.chance(0.7)) {
+    const chx = cx + d * 0.6 + w * 0.12;
+    const chy = rt - d * lean * 0.6 + roofH * 0.25;
+    c.fillStyle = 'rgb(110,64,50)';
+    c.fillRect(chx, chy - roofH * 0.35, w * 0.08, roofH * 0.35);
+    snowEdge(c, rng, chx, chy - roofH * 0.35, chx + w * 0.08, chy - roofH * 0.35, t * 0.6);
+  }
+  // fairy lights along the eaves
+  lightGarland(c, rng, cx - w / 2 - ov, top + ov * 0.6 + t * 0.6, cx, rt + t * 0.6, H * 0.004 * sc, H * 0.0035 * Math.max(0.6, sc), lights);
+  lightGarland(c, rng, cx, rt + t * 0.6, cx + w / 2 + ov, top + ov * 0.6 + t * 0.6, H * 0.004 * sc, H * 0.0035 * Math.max(0.6, sc), lights);
+  lightGarland(c, rng, cx - w / 2, top + t * 0.3, cx + w / 2, top + t * 0.3, H * 0.012 * sc, H * 0.003 * Math.max(0.6, sc), lights);
+}
+
+function gift(c: Ctx, rng: Rng, x: number, y: number, s: number): void {
+  const col = rng.pick<RGB>([[176, 30, 40], [214, 176, 110], [236, 232, 222], [150, 24, 36], [200, 150, 90], [60, 110, 70]]);
+  const rib = rng.pick<RGB>([[220, 180, 90], [190, 30, 40], [245, 240, 230]]);
+  const w = s * rng.range(0.8, 1.4);
+  const h = s * rng.range(0.6, 1.1);
+  const dd = w * 0.3;
+  polygon(c, [[x, y], [x + w, y], [x + w, y - h], [x, y - h]], rgba(col));
+  polygon(c, [[x + w, y], [x + w + dd, y - dd * 0.4], [x + w + dd, y - h - dd * 0.4], [x + w, y - h]], rgba(shade(col, -0.35)));
+  polygon(c, [[x, y - h], [x + w, y - h], [x + w + dd, y - h - dd * 0.4], [x + dd, y - h - dd * 0.4]], rgba(shade(col, 0.2)));
+  c.fillStyle = rgba(rib);
+  c.fillRect(x + w * 0.45, y - h, w * 0.1, h);
+  c.beginPath();
+  c.ellipse(x + w * 0.5 + dd * 0.5, y - h - dd * 0.2, w * 0.14, w * 0.07, -0.5, 0, Math.PI * 2);
+  c.ellipse(x + w * 0.5 + dd * 0.5, y - h - dd * 0.2, w * 0.14, w * 0.07, 0.5, 0, Math.PI * 2);
+  c.fill();
+  // a little snow on top
+  c.fillStyle = 'rgba(248,250,255,0.9)';
+  c.beginPath();
+  c.ellipse(x + w * 0.5 + dd * 0.4, y - h - dd * 0.2, w * 0.45, dd * 0.25, 0, Math.PI, 0);
+  c.fill();
+}
+
+function bauble(c: Ctx, x: number, y: number, r: number, col: RGB): void {
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r);
+  g.addColorStop(0, 'rgb(255,250,236)');
+  g.addColorStop(0.3, rgba(shade(col, 0.15)));
+  g.addColorStop(1, rgba(shade(col, -0.45)));
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+}
+
+/** Snowy village on Christmas Eve with a decorated tree (new motif). */
+export function christmasVillage(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const flip = rng.chance(0.5);
+  if (flip) {
+    c.save();
+    c.translate(W, 0);
+    c.scale(-1, 1);
+  }
+  const ground = H * 0.6;
+  fillSky(c, W, H, [[0, '#141f36'], [0.5, '#2a3b5e'], [1, '#56698c']], ground);
+  // stars and distant glow
+  for (let i = 0; i < 260; i++) fairyLight(c, rng.next() * W, rng.next() * ground * 0.8, H * rng.range(0.0006, 0.0016), [230, 236, 255]);
+  // background snowy firs in the mist
+  const mistCol: RGB = [86, 104, 140];
+  for (let i = 0; i < 26; i++) {
+    const x = W * rng.range(0.3, 1.05);
+    fir(c, rng, x, ground + H * 0.04, H * rng.range(0.3, 0.55), [30, 52, 56], false, mistCol, 0.6, 0.3);
+  }
+  // snow ground
+  c.fillStyle = vGradient(c, 0, ground, H, [[0, '#c9d4ea'], [0.4, '#e6ecf8'], [1, '#f6f8fd']]);
+  c.fillRect(0, ground, W, H - ground);
+  for (let i = 0; i < 60; i++) {
+    const x = rng.next() * W;
+    const y = ground + Math.pow(rng.next(), 0.8) * (H - ground);
+    c.fillStyle = 'rgba(150,168,206,0.16)';
+    c.beginPath();
+    c.ellipse(x, y, W * rng.range(0.04, 0.12), H * rng.range(0.008, 0.02), 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  // cobbled path winding from the front toward the houses
+  const path: [number, number][] = [];
+  const pathL: [number, number][] = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    const y = H - t * (H - ground - H * 0.04);
+    const cx = W * (0.5 + Math.sin(t * 2.4 + 0.6) * 0.08 - t * 0.12);
+    const half = W * (0.09 * (1 - t) + 0.015);
+    path.push([cx + half, y]);
+    pathL.unshift([cx - half, y]);
+  }
+  polygon(c, [...path, ...pathL], 'rgba(150,120,110,0.55)');
+  for (let i = 0; i < 900; i++) {
+    const t = Math.pow(rng.next(), 0.7);
+    const y = H - t * (H - ground - H * 0.04);
+    const cx = W * (0.5 + Math.sin(t * 2.4 + 0.6) * 0.08 - t * 0.12);
+    const half = W * (0.09 * (1 - t) + 0.015);
+    const x = cx + rng.range(-1, 1) * half;
+    const sz = H * 0.012 * (1 - t * 0.8);
+    c.fillStyle = rgba(mix([150, 112, 100], [196, 160, 140], rng.next()), 0.8);
+    c.beginPath();
+    c.ellipse(x, y, sz, sz * 0.45, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  // snow banks over the path edges
+  for (let i = 0; i < 160; i++) {
+    const t = rng.next();
+    const side = rng.chance(0.5) ? 1 : -1;
+    const y = H - t * (H - ground - H * 0.04);
+    const cx = W * (0.5 + Math.sin(t * 2.4 + 0.6) * 0.08 - t * 0.12);
+    const half = W * (0.09 * (1 - t) + 0.015);
+    c.fillStyle = 'rgba(244,247,253,0.9)';
+    c.beginPath();
+    c.ellipse(cx + side * half * 1.05, y, H * 0.03 * (1 - t * 0.7), H * 0.008 * (1 - t * 0.6), 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  // houses, far to near, on the left
+  const lights: RGB = [255, 196, 110];
+  const houses = [
+    { x: 0.43, y: ground + H * 0.03, s: 0.34 },
+    { x: 0.33, y: ground + H * 0.07, s: 0.5 },
+    { x: 0.19, y: ground + H * 0.14, s: 0.75 },
+    { x: 0.02, y: ground + H * 0.26, s: 1.08 },
+  ];
+  for (const hs of houses) {
+    glow(c, W * hs.x, hs.y - H * 0.1 * hs.s, H * 0.4 * hs.s, [255, 170, 90], 0.25);
+    snowHouse(c, rng, W * hs.x, hs.y, hs.s, H, lights);
+  }
+  // lantern posts by the path
+  for (const [lx, ly, ls] of [[0.36, ground + H * 0.2, 0.7], [0.28, ground + H * 0.3, 1]] as [number, number, number][]) {
+    const px = W * lx;
+    c.fillStyle = 'rgb(30,26,26)';
+    c.fillRect(px - H * 0.003 * ls, ly - H * 0.14 * ls, H * 0.006 * ls, H * 0.14 * ls);
+    glow(c, px, ly - H * 0.15 * ls, H * 0.08 * ls, [255, 190, 100], 0.7);
+    c.fillStyle = 'rgb(255,226,160)';
+    c.fillRect(px - H * 0.009 * ls, ly - H * 0.17 * ls, H * 0.018 * ls, H * 0.026 * ls);
+  }
+  // the Christmas tree
+  const tx = W * rng.range(0.7, 0.76);
+  const tb = H * 0.84;
+  const th = H * 0.68;
+  glow(c, tx, tb - th * 0.4, th * 0.75, [255, 190, 110], 0.28);
+  const TW = 0.3; // half width at the base, in tree heights
+  fir(c, rng, tx, tb, th, [30, 58, 50], true, undefined, 0, 0.5, TW / 0.19);
+  fir(c, rng, tx, tb - th * 0.02, th * 0.96, [40, 72, 58], true, undefined, 0, 0.35, (TW / 0.19) * 0.8);
+  // golden tinsel swags with lights
+  for (let k = 0; k < 7; k++) {
+    const t0 = 0.1 + k * 0.125;
+    const y0 = tb - th + th * t0;
+    const halfA = th * TW * Math.min(1, t0 * 1.2);
+    const halfB = th * TW * Math.min(1, (t0 + 0.1) * 1.2);
+    const x1 = tx - halfA * 0.92;
+    const x2 = tx + halfB * 0.92;
+    const y2 = y0 + th * 0.07;
+    const sag = th * 0.035;
+    c.strokeStyle = 'rgba(232,190,110,0.85)';
+    c.lineWidth = Math.max(1, H * 0.003);
+    c.beginPath();
+    c.moveTo(x1, y0);
+    c.quadraticCurveTo((x1 + x2) / 2, (y0 + y2) / 2 + sag * 2, x2, y2);
+    c.stroke();
+    lightGarland(c, rng, x1, y0 - H * 0.004, x2, y2 - H * 0.004, sag, H * 0.0026, [255, 214, 130]);
+  }
+  // baubles
+  for (let i = 0; i < 190; i++) {
+    const t = 0.08 + Math.pow(rng.next(), 0.75) * 0.86;
+    const half = th * TW * Math.min(1, t * 1.2);
+    const x = tx + rng.range(-0.85, 0.85) * half;
+    const y = tb - th + t * th + rng.range(0, th * 0.03);
+    bauble(c, x, y, H * rng.range(0.008, 0.015) * (0.6 + t * 0.5), rng.pick<RGB>([[230, 184, 100], [240, 214, 170], [214, 160, 90], [236, 236, 240]]));
+  }
+  // star
+  sunStar(c, rng, tx, tb - th - H * 0.01, H * 0.012, [255, 236, 170], 10);
+  // snow ring and gifts under the tree
+  c.fillStyle = 'rgb(240,244,252)';
+  c.beginPath();
+  c.ellipse(tx, tb + H * 0.01, th * 0.3, H * 0.035, 0, 0, Math.PI * 2);
+  c.fill();
+  const giftList: [number, number, number][] = [];
+  for (let i = 0; i < 18; i++) giftList.push([tx + rng.range(-0.3, 0.26) * th, tb + rng.range(-0.01, 0.04) * H, H * rng.range(0.025, 0.045)]);
+  for (let i = 0; i < 10; i++) giftList.push([W * rng.range(0.06, 0.4), H * rng.range(0.86, 0.97), H * rng.range(0.03, 0.055)]);
+  giftList.sort((a, b) => a[1] - b[1]);
+  for (const [gx, gy, gs] of giftList) gift(c, rng, gx, gy, gs);
+  // framing snowy firs on the far right with lights
+  fir(c, rng, W * 1.0, H * 1.04, H * 0.9, [28, 54, 48], true, undefined, 0, 0.85);
+  for (let i = 0; i < 26; i++) fairyLight(c, W * rng.range(0.9, 1), H * rng.range(0.15, 0.95), H * 0.003, [255, 206, 120]);
+  if (flip) c.restore();
+  // falling snow and soft bokeh (not mirrored)
+  for (let i = 0; i < 700; i++) {
+    const r = H * (rng.chance(0.08) ? rng.range(0.003, 0.006) : rng.range(0.0008, 0.002));
+    c.fillStyle = `rgba(255,255,255,${rng.range(0.45, 0.9)})`;
+    c.beginPath();
+    c.arc(rng.next() * W, rng.next() * H, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  void n;
+  grain(c, W, H, 0.03, 47);
+  vignette(c, W, H, 0.32);
 }

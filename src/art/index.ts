@@ -63,6 +63,7 @@ export const GENERATORS: Record<string, Generator> = {
   'lavender-field': REF.lavenderField,
   'tulip-bloom': REF.tulipBloom,
   'autumn-lake': REF.autumnLake,
+  'christmas-village': REF.christmasVillage,
   waterfall: X.waterfall,
   sunflowers: X.sunflowers,
   thunderstorm: X.thunderstorm,
