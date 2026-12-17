@@ -1,43 +1,8 @@
 import { Rng } from '../core/rng';
 import {
-  type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, mist, reflect, pine, hill, sampleLine,
-  rgba, shade, mix, hex, vGradient, disc, alpineRange, glow, stars, grain, vignette, Noise2D, paintField, hslRgb, noiseClouds, voxelTerrain,
+  type Ctx, type RGB, fillSky, sun, mist, pine, hill, sampleLine,
+  shade, mix, vGradient, disc, glow, stars, grain, vignette, Noise2D, paintField, hslRgb, noiseClouds, voxelTerrain,
 } from './kit';
-
-export function mountainLake(c: Ctx, W: number, H: number, rng: Rng): void {
-  const p = rng.pick(SKY_PALETTES);
-  const horizon = H * rng.range(0.56, 0.62);
-  fillSky(c, W, H, skyStops(p), horizon);
-  const sx = W * rng.range(0.25, 0.75);
-  sun(c, sx, horizon - H * rng.range(0.08, 0.2), W * 0.03, p.sun, p.halo);
-  noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.4, coverage: rng.range(-0.25, 0.05), lit: shade(p.halo, 0.45), shadow: mix(p.far, hex(p.sky[1]), 0.4), alpha: 0.9 });
-  alpineRange(c, W, H, rng, {
-    horizon: horizon / H - 0.004,
-    haze: mix(hex(p.sky[3]), p.far, 0.3),
-    sunSide: (sx / W - 0.5) * -2,
-    height: rng.range(1.3, 1.7),
-    hazeDist: 380,
-    lightCol: p.halo,
-    shadowCol: p.far,
-    forest: shade(p.near, 0.15),
-    plain: p.near,
-  });
-  mist(c, W, horizon - H * 0.01, H * 0.03, hex(p.sky[3]), 0.35);
-  // shore forest
-  const treeColor = rgba(shade(p.near, -0.1));
-  c.fillStyle = treeColor;
-  c.fillRect(0, horizon - H * 0.012, W, H * 0.014);
-  for (let x = 0; x < W; x += W * rng.range(0.004, 0.009)) {
-    pine(c, x, horizon + H * 0.002, H * rng.range(0.035, 0.075), treeColor);
-  }
-  reflect(c, W, H, horizon, p.water, 0.35);
-  // foreground framing pines
-  const fg = rgba(shade(p.near, -0.35));
-  for (let i = 0; i < 7; i++) pine(c, W * rng.range(-0.03, 0.12), H * 1.02, H * rng.range(0.3, 0.55), fg);
-  for (let i = 0; i < 7; i++) pine(c, W * rng.range(0.88, 1.03), H * 1.02, H * rng.range(0.3, 0.55), fg);
-  grain(c, W, H, 0.05, 3);
-  vignette(c, W, H, 0.3);
-}
 
 export function rollingHills(c: Ctx, W: number, H: number, rng: Rng): void {
   const evening = rng.chance(0.3);

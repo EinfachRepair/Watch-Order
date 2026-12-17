@@ -18,7 +18,7 @@ import * as R from './gen-reef';
 export type Generator = (c: Ctx, W: number, H: number, rng: Rng) => void;
 
 export const GENERATORS: Record<string, Generator> = {
-  'mountain-lake': L.mountainLake,
+  'mountain-lake': REF.alpineLake,
   'rolling-hills': L.rollingHills,
   'desert-dunes': L.desertDunes,
   canyon: L.canyon,

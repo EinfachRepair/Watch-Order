@@ -715,3 +715,164 @@ export function cherryBlossom(c: Ctx, W: number, H: number, rng: Rng): void {
   grain(c, W, H, 0.03, 37);
   vignette(c, W, H, 0.18);
 }
+
+// ------------------------------------------------------------------ alpine lake
+
+/** Spruce/fir with drooping branch tiers, lit from one side. */
+export function fir(c: Ctx, rng: Rng, x: number, base: number, h: number, col: RGB, lightLeft: boolean, haze?: RGB, hazeA = 0): void {
+  const top = base - h;
+  const tint = (k: RGB) => (haze ? mix(k, haze, hazeA) : k);
+  c.strokeStyle = rgba(tint([52, 38, 30]));
+  c.lineWidth = Math.max(1, h * 0.012);
+  c.beginPath();
+  c.moveTo(x, base);
+  c.lineTo(x, top + h * 0.05);
+  c.stroke();
+  const step = Math.max(1.5, h * 0.024);
+  for (let y = top; y < base - h * 0.04; y += step * rng.range(0.8, 1.2)) {
+    const t = (y - top) / h;
+    for (const side of [-1, 1]) {
+      const half = h * 0.19 * Math.pow(Math.min(1, t * 1.2), 0.8) * rng.range(0.6, 1.2) + h * 0.006;
+      const lit = (side === -1) === lightLeft;
+      const shadeAmt = (lit ? 0.1 : -0.32) - t * 0.18 + rng.range(-0.08, 0.08);
+      const tipX = x + side * half;
+      const tipY = y + half * rng.range(0.25, 0.7);
+      c.fillStyle = rgba(tint(shade(col, shadeAmt)));
+      c.beginPath();
+      c.moveTo(x, y - step * 0.3);
+      c.quadraticCurveTo(x + side * half * 0.55, y - step * 0.2, tipX, tipY);
+      c.quadraticCurveTo(x + side * half * 0.5, y + step * 1.4, x, y + step * 1.6);
+      c.closePath();
+      c.fill();
+      if (h > 60) {
+        // needle tufts along the upper edge
+        c.strokeStyle = rgba(tint(shade(col, shadeAmt + 0.22)), 0.7);
+        c.lineWidth = Math.max(0.7, h * 0.0035);
+        const tufts = Math.max(2, Math.round(half / (h * 0.012)));
+        for (let k = 1; k <= tufts; k++) {
+          const u = k / tufts;
+          const px = x + side * half * u;
+          const py = y + (tipY - y) * u * u - step * 0.1;
+          c.beginPath();
+          c.moveTo(px, py);
+          c.lineTo(px + side * h * 0.008, py + h * 0.012);
+          c.stroke();
+        }
+      }
+    }
+  }
+}
+
+/** Turquoise lake in a limestone cirque, seen from a forested slope (reference: alpine lake). */
+export function alpineLake(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const horizon = H * rng.range(0.42, 0.47);
+  fillSky(c, W, H, [[0, '#1a55c0'], [0.5, '#2f74d6'], [0.85, '#6ea6e6'], [1, '#a9cdf0']], horizon + H * 0.2);
+  // cumulus
+  for (let i = 0; i < rng.int(4, 7); i++) {
+    const cw = W * rng.range(0.12, 0.26);
+    cloud(c, rng, W * rng.next(), H * rng.range(0.08, 0.3), cw, cw * 0.4, [255, 255, 255], [176, 196, 226], 1);
+  }
+  const lightLeft = rng.chance(0.6);
+  const camH = 90;
+  const lx0 = rng.range(-60, 60);
+  const lz0 = rng.range(400, 460);
+  const la = rng.range(230, 300);
+  const lb = rng.range(130, 170);
+  const ridgeN = (x: number, z: number) => {
+    let s = 0;
+    let a = 0.5;
+    let f = 1;
+    for (let i = 0; i < 5; i++) {
+      const v = n.noise(x * f, z * f);
+      s += (1 - Math.sqrt(v * v + 0.003)) * a;
+      a *= 0.5;
+      f *= 2.1;
+    }
+    return s;
+  };
+  const leftHill = rng.range(0.7, 1);
+  const shoreWarp = (x: number, z: number) => n.noise(x * 0.008 + 40, z * 0.008) * 0.14;
+  const height = (x: number, z: number) => {
+    const ex = (x - lx0) / la;
+    const ez = (z - lz0) / lb;
+    const e = Math.hypot(ex, ez) + shoreWarp(x, z);
+    if (e < 1) return -2 * (1 - e);
+    const d = (e - 1) * lb;
+    // gentle ground in front of the lake, below the camera
+    const front = 12 + 30 * smooth(0, 120, d) * smooth(0.2, -1.5, ez) + n.noise(x * 0.02, z * 0.02) * 6;
+    // walls high behind the lake, lower toward the camera; a forested ridge on the left
+    let amp = smooth(-0.9, 0.5, ez);
+    amp = Math.max(amp, leftHill * smooth(-0.4, -1.3, ex) * smooth(-2.6, -1, ez));
+    const peaks = 0.65 + ridgeN(x * 0.004, z * 0.004) * 0.9;
+    let h = 150 * Math.pow(smooth(0, 130, d), 0.7) * amp * peaks;
+    // buttresses and gullies down the walls
+    h += 22 * (ridgeN(x * 0.012, 3.7) - 0.45) * smooth(30, 110, h);
+    // limestone strata: soft terraces
+    h -= Math.sin(h * 0.21) * 1;
+    h = Math.max(h, front * smooth(0, 25, d));
+    // distant snowy range
+    h = Math.max(h, smooth(900, 1300, z) * (260 + ridgeN(x * 0.002, z * 0.002) * 300));
+    return h + n.noise(x * 0.06, z * 0.06) * 2;
+  };
+  const rockLit: RGB = [214, 212, 208];
+  const rockShadow: RGB = [96, 110, 132];
+  voxelTerrain(c, W, H, {
+    horizon: horizon / H,
+    camH,
+    focal: 1.05,
+    zNear: 60,
+    zFar: 2200,
+    height,
+    light: [lightLeft ? -0.55 : 0.55, 0.75, -0.35],
+    haze: [150, 182, 222],
+    hazeDist: 2600,
+    maxW: 2600,
+    color: (x, z, lit, h) => {
+      const e = Math.hypot((x - lx0) / la, (z - lz0) / lb) + shoreWarp(x, z);
+      if (e < 1) {
+        const ripple = n.noise(x * 0.4, z * 0.15) * 0.04;
+        return mix([22, 150, 176], [96, 214, 206], smooth(0.55, 1, e) + ripple);
+      }
+      const e2 = 1.2;
+      const gx = (height(x + e2, z) - h) / e2;
+      const gz = (height(x, z + e2) - h) / e2;
+      const slope = Math.hypot(gx, gz);
+      const tex = n.noise(x * 0.35, z * 0.35) * 0.5 + n.noise(x * 1.3, z * 1.3) * 0.5;
+      if (h < 50 + tex * 30 && slope < 2.6) {
+        // dense conifer forest: crowns as dark/light speckle
+        const crowns = n.noise(x * 2.2, z * 2.2) * 0.6 + n.noise(x * 5, z * 5) * 0.4;
+        return shade(mix([16, 40, 28], [56, 96, 50], lit), crowns * 0.35);
+      }
+      if (h > 300 && slope < 1.4) return mix([150, 170, 210], [255, 255, 255], lit);
+      if (slope > 1.05 + tex * 0.25) {
+        // rock wall with dark water streaks
+        const streak = n.noise(x * 0.9, h * 0.02) * 0.5 + 0.5;
+        const band = n.noise(x * 0.03, h * 0.09) * 0.5 + 0.5;
+        const rk = mix(rockShadow, mix(rockLit, [222, 204, 180], band * 0.35), Math.min(1, lit * 1.1));
+        return shade(rk, -0.07 * streak - 0.14 * band + tex * 0.08);
+      }
+      if (h > 190 && slope < 0.5) return mix([170, 186, 214], [250, 252, 255], lit);
+      if (h < 95 + tex * 35) {
+        // forest
+        const fc = mix([18, 44, 30], [52, 92, 46], lit);
+        return shade(fc, tex * 0.25);
+      }
+      // alpine meadow ledges
+      return mix([72, 104, 50], [150, 184, 92], Math.min(1, lit * 1.05 + tex * 0.1));
+    },
+  });
+  // foreground firs: a band along the bottom and a tall group on one side
+  const col: RGB = [34, 70, 40];
+  const side = lightLeft ? 1 : -1; // tall trees opposite the light
+  const trees: [number, number, number][] = [];
+  for (let i = 0; i < 60; i++) {
+    const b = H * rng.range(0.84, 1.12);
+    trees.push([W * rng.range(-0.05, 1.05), b, H * rng.range(0.2, 0.34) * (0.55 + (b / H - 0.84) * 2.2)]);
+  }
+  for (let i = 0; i < 9; i++) trees.push([side > 0 ? W * rng.range(0.78, 1.04) : W * rng.range(-0.04, 0.22), H * rng.range(1.0, 1.08), H * rng.range(0.45, 0.8)]);
+  trees.sort((a, b) => a[1] + a[2] * 0.2 - (b[1] + b[2] * 0.2));
+  for (const [x, b, h] of trees) fir(c, rng, x, b, h, mix(col, [60, 96, 52], rng.next() * 0.4), lightLeft);
+  grain(c, W, H, 0.03, 41);
+  vignette(c, W, H, 0.2);
+}
