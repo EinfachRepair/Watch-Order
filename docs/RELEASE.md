@@ -46,7 +46,17 @@ wurden maschinennah erstellt und sollten vor dem Launch von Muttersprachlern geg
 ## Android (Google Play)
 
 1. `cd platforms/mobile && npm install && npx cap add android`
-2. `npm run android` öffnet Android Studio → *Build › Generate Signed Bundle* (AAB).
+2. **Signiertes AAB automatisch (empfohlen):** einmalig einen Upload-Schlüssel erzeugen und sicher aufbewahren –
+   `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000` –
+   und im GitHub-Repository unter *Settings › Secrets and variables › Actions* anlegen:
+   `ANDROID_KEYSTORE_BASE64` (Ausgabe von `base64 -w0 upload.jks`), `ANDROID_KEYSTORE_PASSWORD`,
+   `ANDROID_KEY_ALIAS` (`upload`), `ANDROID_KEY_PASSWORD`. Danach legt jeder Lauf von *Build & Test* das
+   fertige `puzzlara-<version>-<build>.aab` als Artefakt `android-release-aab` ab (Versionsnummer aus
+   `package.json`, Build-Nummer = Laufnummer; `tools/ci/android-release.sh`). In der Play Console
+   *Play App Signing* aktivieren – dann ist der Upload-Schlüssel bei Verlust ersetzbar.
+   Ohne die Secrets signiert der Lauf mit einem Wegwerf-Schlüssel, nur um zu prüfen, dass der Release-Build gelingt.
+   **Manuell:** `npm run android` öffnet Android Studio → *Build › Generate Signed Bundle* (AAB);
+   vorher `node ../../tools/set-mobile-version.mjs <build-nummer>`.
 3. Icons/Splash: `npx @capacitor/assets generate` (Quelle: `resources/icon.png`, erzeugt mit `node tools/make-icons.mjs`).
 4. Bildexport läuft nativ über `@capacitor/filesystem` (Cache) + `@capacitor/share` (Teilen-Dialog → Galerie/Dateien),
    Haptik über `@capacitor/haptics`. Die Brücke ist im E2E-Test mit einem simulierten Capacitor-Objekt abgedeckt;
@@ -61,8 +71,11 @@ wurden maschinennah erstellt und sollten vor dem Launch von Muttersprachlern geg
    „Bild sichern“ im Teilen-Dialog) und `ITSAppUsesNonExemptEncryption=false` automatisch in die `Info.plist` ein
    (`tools/patch-ios-plist.mjs`; der Text ist englisch – für eine deutsche Variante in Xcode
    `InfoPlist.strings` lokalisieren).
-2. Signing-Team setzen.
-3. Archive → App Store Connect hochladen.
+2. `node ../../tools/set-mobile-version.mjs <build-nummer>` (Version aus `package.json`, Build-Nummer muss
+   bei jedem Upload steigen), dann in Xcode das Signing-Team setzen.
+3. *Product › Archive* → Organizer › *Distribute App* → App Store Connect.
+   Der CI-Lauf baut dasselbe Release-Archiv unsigniert (`tools/ci/ios-release.sh`) und prüft so bei jedem Push,
+   dass der Store-Build kompiliert und Version, Build-Nummer und Fotomediathek-Text enthält.
 
 ## Automatische Builds (GitHub Actions)
 

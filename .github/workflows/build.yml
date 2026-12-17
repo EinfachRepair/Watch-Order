@@ -152,6 +152,18 @@ jobs:
           name: android-smoke
           path: android-smoke
           if-no-files-found: ignore
+      - name: Store build (signed AAB, without self-test)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash tools/ci/android-release.sh ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release-aab
+          path: android-release
+          if-no-files-found: ignore
 
   ios:
     runs-on: macos-latest
@@ -193,3 +205,5 @@ jobs:
           name: ios-smoke
           path: ios-smoke
           if-no-files-found: ignore
+      - name: Store build (Release archive, unsigned)
+        run: bash tools/ci/ios-release.sh ${{ github.run_number }}
