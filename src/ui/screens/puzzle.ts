@@ -827,9 +827,9 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       onFirstInteraction: () => tutorialEl?.remove(),
     });
     view.mount(host);
-    // On phones/tablets one canvas is as fast or faster than the layered table (CI self-test on
-    // Android emulator and iOS simulator, A-B-B-A); the layers only pay off on software-rendered desktops.
-    const singleLayer = platformName() === 'android' || platformName() === 'ios';
+    // On iOS one canvas was faster than the layered table in every CI self-test run (A-B-B-A, camera
+    // and drag); on the Android emulator the two were within noise, so Android keeps the layers.
+    const singleLayer = platformName() === 'ios';
     if (singleLayer) view.setSingleLayer(true);
     // hook for automated end-to-end tests (harmless in production)
     (window as unknown as { __puzzlaraPuzzle: unknown }).__puzzlaraPuzzle = { model, view, cfg, get ai() { return ai; } };
