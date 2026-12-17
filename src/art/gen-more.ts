@@ -5,7 +5,7 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, fillSky, sun, hill, rgba, shade, mix, vGradient, glow, grain, vignette, Noise2D, paintField,
-  noiseClouds, leafyTree, disc, polygon,
+  noiseClouds, leafyTree, disc, polygon, reflect,
 } from './kit';
 
 const frac = (x: number) => x - Math.floor(x);
@@ -486,5 +486,142 @@ export function iceberg(c: Ctx, W: number, H: number, rng: Rng): void {
   c.fillRect(0, sea - H * 0.004, W, H * 0.016);
   glow(c, cx, sea, bw * 0.6, [220, 245, 255], 0.2);
   grain(c, W, H, 0.035, 63);
+  vignette(c, W, H, 0.3);
+}
+
+// ───────────────────────── Canal houses at blue hour ─────────────────────────
+
+const FACADES: RGB[] = [[150, 66, 52], [196, 150, 84], [112, 124, 108], [222, 214, 196], [92, 70, 62], [170, 104, 70], [84, 96, 110]];
+
+function canalHouse(c: Ctx, rng: Rng, x: number, baseY: number, w: number, h: number, dusk: number): void {
+  const wall = shade(rng.pick(FACADES), -dusk * 0.45);
+  const trim = shade(wall, 0.25);
+  const kind = rng.int(0, 2);
+  const gableH = w * rng.range(0.45, 0.7);
+  const topY = baseY - h;
+  c.fillStyle = rgba(wall);
+  c.beginPath();
+  c.moveTo(x, baseY);
+  c.lineTo(x, topY);
+  if (kind === 0) {
+    // stepped gable
+    const steps = 3;
+    for (let i = 0; i < steps; i++) {
+      const sx = x + (w / 2) * (i / steps);
+      const sy = topY - (gableH * i) / steps;
+      c.lineTo(sx, sy - gableH / steps);
+      c.lineTo(sx + (w / 2) / steps, sy - gableH / steps);
+    }
+    for (let i = steps - 1; i >= 0; i--) {
+      const sx = x + w - (w / 2) * (i / steps);
+      const sy = topY - (gableH * i) / steps;
+      c.lineTo(sx - (w / 2) / steps, sy - gableH / steps);
+      c.lineTo(sx, sy - gableH / steps);
+    }
+    c.lineTo(x + w, topY);
+  } else if (kind === 1) {
+    // bell gable
+    c.bezierCurveTo(x + w * 0.05, topY - gableH * 0.5, x + w * 0.3, topY - gableH * 0.55, x + w * 0.32, topY - gableH);
+    c.lineTo(x + w * 0.68, topY - gableH);
+    c.bezierCurveTo(x + w * 0.7, topY - gableH * 0.55, x + w * 0.95, topY - gableH * 0.5, x + w, topY);
+  } else {
+    c.lineTo(x + w / 2, topY - gableH);
+    c.lineTo(x + w, topY);
+  }
+  c.lineTo(x + w, baseY);
+  c.closePath();
+  c.fill();
+  // cornice and hoist beam
+  c.fillStyle = rgba(trim);
+  c.fillRect(x - w * 0.02, topY - w * 0.03, w * 1.04, w * 0.05);
+  c.fillStyle = rgba(shade(wall, -0.4));
+  c.fillRect(x + w / 2 - w * 0.02, topY - gableH * 0.75, w * 0.04, w * 0.12);
+  // windows: some lit from inside
+  const floors = Math.max(2, Math.round(h / (w * 0.55)));
+  const cols = w > baseY * 0.07 ? 3 : 2;
+  const ww = (w * 0.7) / cols;
+  for (let f = 0; f < floors; f++) {
+    const wy = topY + (h * (f + 0.25)) / floors;
+    const wh = (h / floors) * 0.5;
+    for (let k = 0; k < cols; k++) {
+      const wx = x + w * 0.15 + k * (w * 0.7) / cols + ww * 0.12;
+      const lit = rng.chance(0.45 * dusk + 0.05);
+      c.fillStyle = lit ? rgba(mix([255, 196, 110], [255, 230, 170], rng.next())) : rgba(mix([40, 52, 72], [120, 140, 170], 1 - dusk));
+      c.fillRect(wx, wy, ww * 0.76, wh);
+      if (lit) glow(c, wx + ww * 0.38, wy + wh / 2, ww * 1.4, [255, 190, 110], 0.25);
+      c.fillStyle = rgba(trim, 0.8);
+      c.fillRect(wx + ww * 0.36, wy, ww * 0.04, wh);
+      c.fillRect(wx, wy + wh * 0.48, ww * 0.76, wh * 0.04);
+    }
+  }
+  // door with steps on the quay
+  c.fillStyle = rgba(shade(wall, -0.55));
+  c.fillRect(x + w * 0.4, baseY - h * 0.16, w * 0.2, h * 0.16);
+}
+
+export function canalTown(c: Ctx, W: number, H: number, rng: Rng): void {
+  const dusk = rng.range(0.6, 1);
+  const quay = H * rng.range(0.6, 0.66);
+  fillSky(c, W, H, [[0, rgba(mix([60, 110, 190], [16, 26, 70], dusk))], [0.55, rgba(mix([140, 180, 230], [60, 76, 140], dusk))], [0.85, rgba(mix([240, 220, 200], [214, 140, 120], dusk))], [1, rgba(mix([255, 236, 210], [246, 176, 120], dusk))]], quay);
+  noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.3, coverage: -0.3, lit: mix([255, 255, 255], [250, 180, 160], dusk), shadow: mix([180, 196, 220], [70, 70, 120], dusk), alpha: 0.7 });
+  if (dusk > 0.8) glow(c, W * rng.range(0.2, 0.8), H * 0.12, W * 0.02, [255, 250, 230], 0.9);
+  // a church spire behind the rooftops
+  const spX = W * rng.range(0.2, 0.8);
+  c.fillStyle = rgba(mix([80, 84, 110], [40, 44, 70], dusk));
+  c.fillRect(spX - W * 0.015, quay - H * 0.5, W * 0.03, H * 0.3);
+  c.beginPath();
+  c.moveTo(spX - W * 0.018, quay - H * 0.5);
+  c.lineTo(spX, quay - H * 0.62);
+  c.lineTo(spX + W * 0.018, quay - H * 0.5);
+  c.fill();
+  // the row of houses
+  let x = -W * rng.range(0, 0.04);
+  while (x < W) {
+    const w = W * rng.range(0.065, 0.1);
+    const h = H * rng.range(0.26, 0.4);
+    canalHouse(c, rng, x, quay, w, h, dusk);
+    x += w + W * 0.002;
+  }
+  // quay wall, trees and lanterns
+  c.fillStyle = rgba(mix([120, 100, 86], [56, 48, 50], dusk));
+  c.fillRect(0, quay, W, H * 0.025);
+  for (let i = 0; i < rng.int(3, 5); i++) {
+    const tx = W * rng.range(0.05, 0.95);
+    leafyTree(c, rng, tx, quay + H * 0.01, H * rng.range(0.14, 0.2), mix([70, 110, 60], [24, 40, 36], dusk), rgba(mix([60, 46, 36], [20, 18, 20], dusk)), 0.15);
+  }
+  for (let i = 0; i < 6; i++) {
+    const lx = W * (i + 0.5) / 6 + rng.range(-0.03, 0.03) * W;
+    c.fillStyle = 'rgba(20,20,24,0.95)';
+    c.fillRect(lx - W * 0.0015, quay - H * 0.07, W * 0.003, H * 0.07);
+    disc(c, lx, quay - H * 0.074, W * 0.004, 'rgba(255,224,160,1)');
+    glow(c, lx, quay - H * 0.074, W * 0.03, [255, 200, 120], 0.5 * dusk);
+  }
+  // the canal mirrors it all
+  c.fillStyle = rgba(mix([60, 90, 110], [16, 24, 44], dusk));
+  c.fillRect(0, quay + H * 0.025, W, H);
+  reflect(c, W, H, quay + H * 0.025, mix([40, 70, 90], [10, 16, 36], dusk), 0.35, 0.8);
+  // moored boats
+  for (let i = 0; i < rng.int(2, 4); i++) {
+    const bx = W * rng.range(0.05, 0.85);
+    const by = quay + H * rng.range(0.06, 0.12);
+    const bl = W * rng.range(0.1, 0.16);
+    c.fillStyle = rgba(shade(rng.pick(FACADES), -0.3 * dusk));
+    c.beginPath();
+    c.moveTo(bx, by);
+    c.lineTo(bx + bl, by - bl * 0.03);
+    c.lineTo(bx + bl * 0.9, by + bl * 0.16);
+    c.lineTo(bx + bl * 0.08, by + bl * 0.16);
+    c.fill();
+    // a canvas cover over the deck, catching the lantern light on top
+    c.fillStyle = vGradient(c, 0, by - bl * 0.1, by, [[0, rgba(mix([210, 190, 150], [150, 120, 90], dusk))], [1, rgba(mix([120, 110, 90], [50, 46, 44], dusk))]]);
+    c.beginPath();
+    c.moveTo(bx + bl * 0.15, by);
+    c.quadraticCurveTo(bx + bl * 0.5, by - bl * 0.2, bx + bl * 0.85, by - bl * 0.02);
+    c.closePath();
+    c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    c.fillRect(bx + bl * 0.08, by + bl * 0.17, bl * 0.82, bl * 0.06);
+  }
+  grain(c, W, H, 0.04, 64);
   vignette(c, W, H, 0.3);
 }

@@ -89,6 +89,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'sunset-skyline', category: 'cities', name: { de: 'Stadt im Abendrot', en: 'Sunset City' } },
   { id: 'old-town', category: 'cities', name: { de: 'Altstadtdächer', en: 'Old Town Rooftops' } },
   { id: 'lantern-festival', category: 'cities', name: { de: 'Laternenfest', en: 'Lantern Festival' } },
+  { id: 'canal-town', category: 'cities', name: { de: 'Grachten zur blauen Stunde', en: 'Canals at Blue Hour' }, since: '2027-01-01' },
 
   { id: 'floating-islands', category: 'fantasy', name: { de: 'Schwebende Inseln', en: 'Floating Islands' } },
   { id: 'moon-castle', category: 'fantasy', name: { de: 'Mondschloss', en: 'Moon Castle' } },
