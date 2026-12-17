@@ -323,6 +323,37 @@ export function settingsScreen(): Screen {
     h('div', { class: 'section-title' }, t('settings.about')),
     h('div', { class: 'muted small' }, `Puzzlara – Jigsaw Worlds · v${__APP_VERSION__} · ${platformName()}`),
     h('div', { class: 'muted small' }, t('settings.credits')),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn', onclick: () => showPrivacy() }, '🔒 ', t('settings.privacy')),
+      h('button', { class: 'btn', onclick: () => void showLicenses() }, '📄 ', t('settings.licenses'))),
   );
   return { el: pageScreen(t('settings.title'), body, { narrow: true }) };
 }
+
+/** Full privacy policy hosted for the stores (set VITE_PRIVACY_URL at build time); see docs/PRIVACY.md. */
+const PRIVACY_URL: string = import.meta.env.VITE_PRIVACY_URL ?? '';
+
+function showPrivacy(): void {
+  let m: ModalHandle;
+  m = modal(h('div', { class: 'col' },
+    h('h2', null, '🔒 ', t('settings.privacy')),
+    h('p', null, t('settings.privacyText')),
+    h('div', { class: 'row wrap' },
+      PRIVACY_URL ? h('a', { class: 'btn', href: PRIVACY_URL, target: '_blank', rel: 'noopener' }, t('settings.privacyFull'), ' ↗') : null,
+      h('button', { class: 'btn primary', onclick: () => m.close() }, t('common.close')))));
+}
+
+async function showLicenses(): Promise<void> {
+  let text = '';
+  try {
+    text = await (await fetch('licenses.txt')).text();
+  } catch {
+    text = 'licenses.txt not found';
+  }
+  let m: ModalHandle;
+  m = modal(h('div', { class: 'col' },
+    h('h2', null, '📄 ', t('settings.licenses')),
+    h('pre', { class: 'licenses', tabindex: '0' }, text),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => m.close() }, t('common.close')))), { className: 'wide' });
+}
+

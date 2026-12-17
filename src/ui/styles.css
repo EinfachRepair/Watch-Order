@@ -322,3 +322,6 @@ input[type='range'] { accent-color: var(--accent); width: 200px; max-width: 50vw
   .complete-side .btn, .complete-side select { min-height: 34px; padding: 6px 10px; font-size: 13px; }
   .complete-side .row { gap: 6px; }
 }
+
+/* open-source licence texts */
+.licenses { max-height: min(60vh, 520px); overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.45; background: rgba(0,0,0,.25); border-radius: 10px; padding: 12px 14px; margin: 0; }

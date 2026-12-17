@@ -122,6 +122,14 @@ Online-Funktionen übertragen nur Spielername, Zeit und Raum-Nachrichten an den 
 
 Eine fertige Datenschutzerklärung (DE/EN) liegt in `docs/PRIVACY.md` – Kontaktdaten und Server-Adresse
 eintragen und öffentlich hosten (Play Console und App Store Connect verlangen die URL).
+Im Spiel steht unter *Einstellungen › Über Puzzlara* eine Kurzfassung (6 Sprachen; Apple verlangt den
+Zugang in der App). Mit `VITE_PRIVACY_URL=https://… npm run build` erscheint dort zusätzlich ein Link
+auf die vollständige Erklärung.
+
+**Open-Source-Lizenzen:** Die App-Pakete enthalten Electron/Chromium, Capacitor, steamworks.js sowie
+AndroidX/Kotlin. Deren Lizenztexte stehen in `public/licenses.txt` und im Spiel unter *Einstellungen ›
+Open-Source-Lizenzen* (MIT/Apache verlangen die Weitergabe des Lizenztexts). Nach Updates der
+Plattform-Abhängigkeiten `node tools/gen-licenses.mjs` ausführen.
 Angaben für die Store-Formulare:
 
 - **Play Console › Datensicherheit:** Ohne Online-Server: „Es werden keine Daten erhoben oder geteilt“.

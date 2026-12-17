@@ -418,7 +418,22 @@ await test('Barrierefreiheit: axe (WCAG 2.1 AA) auf allen Bildschirmen, Tastatur
       const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'], rules: { 'meta-viewport': { enabled: false } } })).violations.map((x) => `${x.id}(${x.nodes.length}): ${x.nodes[0].target.join(' ')}`));
       for (const x of v) problems.push(`${s}: ${x}`);
     }
+    // privacy and open-source licence dialogs in the settings
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'settings' }));
+    await p.click('button:has-text("Datenschutz")');
+    await p.waitForSelector('[role=dialog] p:has-text("kein Konto")');
+    for (const x of await p.evaluate(async () => (await window.axe.run('.modal', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v) => v.id))) problems.push(`privacy dialog: ${x}`);
+    await p.keyboard.press('Escape');
+    await p.click('button:has-text("Open-Source-Lizenzen")');
+    await p.waitForSelector('pre.licenses:has-text("Permission is hereby granted")');
+    const lic = await p.textContent('pre.licenses');
+    for (const name of ['@capacitor/android', 'electron', 'steamworks.js', 'Apache License']) assert(lic.includes(name), `licence list lacks ${name}`);
+    for (const x of await p.evaluate(async () => (await window.axe.run('.modal', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v) => v.id))) problems.push(`licences dialog: ${x}`);
+    await p.keyboard.press('Escape');
     assert(!problems.length, problems.join(' | '));
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'puzzle', config: window.__puzzlara.levelConfig(5, false, true) }));
+    await puzzleReady(p);
+    await closeTutorial(p);
     // keyboard: pause dialog with Escape, focus trapped inside, closes again
     await p.keyboard.press('Escape');
     await p.waitForTimeout(400);
