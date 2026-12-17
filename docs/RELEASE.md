@@ -20,6 +20,14 @@ npm run e2e
    `release/linux-unpacked/puzzlara --selftest out`.
 5. `npm run dist` erzeugt Installer/AppImage/DMG in `platforms/desktop/release/`;
    `npm run dist:steam` erzeugt den entpackten Ordner für den SteamPipe-Upload.
+   **Windows-Build von Linux/macOS aus** (z. B. CI): `npx electron-builder --win dir --x64` erzeugt
+   `release/win-unpacked/Puzzlara.exe` ohne Wine – Icon (`build/icon.ico`, 16–256 px) und Versionsinfo
+   schreibt `build/afterPack.cjs` mit `resedit` hinein. Dieser Ordner ist genau das, was SteamPipe
+   hochlädt; Steam braucht keinen Installer. Nur der eigenständige NSIS-Installer (`--win nsis`, für
+   Verkauf außerhalb von Steam) braucht Windows oder Wine. Code-Signatur ist für Steam nicht nötig;
+   für den freien Download empfohlen (sonst SmartScreen-Warnung) – auf dem Rechner mit dem Zertifikat
+   `signtool sign` auf `Puzzlara.exe` bzw. den Installer anwenden.
+   Neues Icon: `build/icon.png` (1024 px) ersetzen und `node tools/make-ico.mjs platforms/desktop/build/icon.png platforms/desktop/build/icon.ico` ausführen.
 6. Steam-Overlay & Erfolge laufen über `steamworks.js` (optionale Abhängigkeit – ohne Steam startet das
    Spiel normal).
 7. Online-Bestenlisten/Mehrspieler: `server/server.mjs` auf einem Server betreiben (z. B. hinter
