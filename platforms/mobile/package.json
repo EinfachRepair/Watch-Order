@@ -6,7 +6,7 @@
   "scripts": {
     "sync": "cap sync",
     "add:android": "cap add android",
-    "add:ios": "cap add ios",
+    "add:ios": "cap add ios && node ../../tools/patch-ios-plist.mjs",
     "android": "cap sync android && cap open android",
     "ios": "cap sync ios && cap open ios"
   },

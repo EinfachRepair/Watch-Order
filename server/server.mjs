@@ -141,9 +141,9 @@ const server = http.createServer((req, res) => {
     return send(res, 405, { error: 'method' });
   }
   // static client
+  const rel = decode(url.pathname);
+  if (rel === null) return send(res, 400, 'bad request', 'text/plain');
   if (req.method === 'GET' && fs.existsSync(STATIC_DIR)) {
-    const rel = decode(url.pathname);
-    if (rel === null) return send(res, 400, 'bad request', 'text/plain');
     let file = path.normalize(path.join(STATIC_DIR, rel));
     if (file !== STATIC_DIR && !file.startsWith(STATIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');

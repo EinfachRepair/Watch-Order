@@ -56,9 +56,32 @@ wurden maschinennah erstellt und sollten vor dem Launch von Muttersprachlern geg
 
 ## iOS (App Store)
 
-1. `npx cap add ios && npm run ios` (Xcode, macOS erforderlich).
-2. Signing-Team setzen, `NSPhotoLibraryAddUsageDescription` für den Bildexport in `Info.plist` ergänzen.
+1. `cd platforms/mobile && npm install && npm run add:ios && npm run ios` (Xcode, macOS erforderlich).
+   `add:ios` trägt die Fotomediathek-Begründung (`NSPhotoLibraryAddUsageDescription`, nötig für
+   „Bild sichern“ im Teilen-Dialog) und `ITSAppUsesNonExemptEncryption=false` automatisch in die `Info.plist` ein
+   (`tools/patch-ios-plist.mjs`; der Text ist englisch – für eine deutsche Variante in Xcode
+   `InfoPlist.strings` lokalisieren).
+2. Signing-Team setzen.
 3. Archive → App Store Connect hochladen.
+
+## Automatische Builds (GitHub Actions)
+
+`.github/workflows/build.yml` baut bei jedem Push alle Plattformen auf GitHubs Rechnern und startet
+jede gebaute App einmal mit einem eingebauten Selbsttest (Level 150 laden, Bild malen und zuschneiden,
+Teile auf dem Tisch, keine Skriptfehler):
+
+| Job | Ergebnis | Selbsttest |
+|---|---|---|
+| web | Typprüfung, Unit-Tests, Browser-E2E (Screenshots als Artefakt) | – |
+| desktop (Windows) | `Puzzlara.exe` + NSIS-Installer (Artefakt) | gepackte EXE gestartet |
+| desktop (macOS, Linux) | `Puzzlara.app`, Linux-Ordner | gepackte App gestartet |
+| android | Debug-APK (Artefakt) | im Android-Emulator (API 34) gestartet |
+| ios | unsignierter Simulator-Build | im iPhone-Simulator gestartet |
+
+Die Mobil-Builds werden dafür mit `VITE_SELFTEST=1` gebaut (`src/selftest.ts`, schreibt eine Logzeile
+`[puzzlara] selftest {…}`); Store-Builds enthalten den Test nicht. Für die Store-Einreichung kommen nur
+noch die Signaturen hinzu (Android-Keystore, Apple-Zertifikat/Provisioning-Profil); die Tests auf echten
+Geräten ersetzt das nicht.
 
 ## Spielname und Marke
 

@@ -85,6 +85,7 @@ jobs:
         working-directory: platforms/desktop
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
+            command -v xvfb-run >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb)
             xvfb-run -a "${{ matrix.exe }}" --no-sandbox --selftest selftest-out
           else
             "${{ matrix.exe }}" --selftest selftest-out
@@ -174,7 +175,8 @@ jobs:
         working-directory: platforms/mobile
         run: |
           npm ci
-          npx cap add ios
+          npm run add:ios
+          grep -q NSPhotoLibraryAddUsageDescription ios/App/App/Info.plist
           npx --yes @capacitor/assets@3 generate --ios --iconBackgroundColor '#12141c' --splashBackgroundColor '#12141c' || echo "::warning::icon generation skipped"
           npx cap sync ios
       - name: Build for the iPhone simulator (unsigned)
