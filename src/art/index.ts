@@ -11,6 +11,7 @@ import * as C from './gen-cities';
 import * as F from './gen-fantasy-space';
 import * as O from './gen-ocean-art';
 import * as X from './gen-extra';
+import * as REF from './gen-ref';
 import * as M from './gen-more';
 import * as R from './gen-reef';
 
@@ -59,7 +60,7 @@ export const GENERATORS: Record<string, Generator> = {
   bauhaus: O.bauhaus,
   fjord: X.fjord,
   'rice-terraces': X.riceTerraces,
-  'lavender-field': X.lavenderField,
+  'lavender-field': REF.lavenderField,
   waterfall: X.waterfall,
   sunflowers: X.sunflowers,
   thunderstorm: X.thunderstorm,

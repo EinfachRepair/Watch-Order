@@ -138,66 +138,6 @@ export function riceTerraces(c: Ctx, W: number, H: number, rng: Rng): void {
 
 // ───────────────────────── Nature ─────────────────────────
 
-export function lavenderField(c: Ctx, W: number, H: number, rng: Rng): void {
-  const p = SKY_PALETTES[rng.pick([0, 2, 5, 1])];
-  const horizon = H * rng.range(0.46, 0.52);
-  fillSky(c, W, H, skyStops(p), horizon);
-  const sx = W * rng.range(0.25, 0.75);
-  sun(c, sx, horizon - H * rng.range(0.04, 0.14), W * 0.03, p.sun, p.halo);
-  noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.36, coverage: rng.range(-0.3, -0.05), lit: shade(p.halo, 0.5), shadow: mix(p.far, hex(p.sky[2]), 0.5), alpha: 0.85 });
-  hill(c, rng, W, H, horizon - H * 0.01, H * 0.02, rgba(mix(p.far, hex(p.sky[3]), 0.3)));
-  for (let x = 0; x < W; x += W * rng.range(0.006, 0.02)) {
-    if (rng.chance(0.4)) leafyTree(c, rng, x, horizon + H * 0.004, H * rng.range(0.02, 0.04), mix(p.near, p.far, 0.5), rgba(p.near), 0.1);
-  }
-  const n = new Noise2D(rng);
-  const vx = rng.range(0.38, 0.62);
-  const skyLow = hex(p.sky[p.sky.length - 1]);
-  const lavHue = rng.range(262, 285);
-  paintField(c, W, H, (u, v) => {
-    const d = Math.max(0.001, (v * H - horizon) / (H - horizon));
-    const wx = ((u - vx) * (W / H)) / d;
-    const row = wx * 5;
-    const f = frac(row);
-    const b = 1 - Math.abs(f - 0.5) / 0.33;
-    let col: RGB;
-    if (b > 0) {
-      const fl = n.noise(wx * 30, (1 / d) * 9) * 0.5 + n.noise(wx * 90, (1 / d) * 30) * 0.5;
-      col = hslRgb(lavHue + fl * 18, 45 + fl * 15, 32 + b * 18 + fl * 14);
-      col = mix(col, p.halo, 0.12 * (1 - d));
-    } else {
-      col = mix([92, 84, 52], [70, 95, 50], 0.5 + n.noise(wx * 12, 1 / d) * 0.5);
-      col = shade(col, -0.25 - Math.abs(b) * 0.2);
-    }
-    col = mix(col, skyLow, Math.pow(1 - d, 6) * 0.85);
-    return [col[0], col[1], col[2], 1];
-  }, 1100, { x: 0, y: horizon, w: W, h: H - horizon });
-  // lone tree
-  const tx = W * (rng.chance(0.5) ? rng.range(0.12, 0.3) : rng.range(0.7, 0.88));
-  leafyTree(c, rng, tx, horizon + H * 0.03, H * rng.range(0.16, 0.24), shade(p.near, 0.15), rgba(shade(p.near, -0.3)), 0.2);
-  glow(c, sx, horizon, W * 0.4, p.halo, 0.18);
-  // foreground lavender stems
-  const s = W / 1000;
-  for (let i = 0; i < 520; i++) {
-    const x = rng.next() * W;
-    const y = H * rng.range(0.86, 1.04);
-    const len = H * rng.range(0.05, 0.1);
-    const bend = rng.range(-1, 1) * len * 0.25;
-    c.strokeStyle = rgba(hslRgb(95, 25, 30), 0.9);
-    c.lineWidth = 1.2 * s;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.quadraticCurveTo(x + bend * 0.3, y - len * 0.5, x + bend, y - len);
-    c.stroke();
-    const col = hslRgb(lavHue + rng.range(-8, 8), 50, rng.range(45, 68));
-    for (let k = 0; k < 7; k++) {
-      const t = 0.62 + k * 0.055;
-      disc(c, x + bend * t * t + rng.range(-1, 1) * s, y - len * t, s * rng.range(1.4, 2.4), rgba(col, 0.95));
-    }
-  }
-  grain(c, W, H, 0.045, 23);
-  vignette(c, W, H, 0.25);
-}
-
 export function waterfall(c: Ctx, W: number, H: number, rng: Rng): void {
   const n = new Noise2D(rng);
   const hue = rng.range(95, 140);
