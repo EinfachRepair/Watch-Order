@@ -21,6 +21,7 @@ export const MOTIF_IDS = [
   'mandala', 'stained-glass', 'low-poly', 'marble-swirl', 'bauhaus', 'truchet-tiles',
   // added after the first release
   'tulip-fields', 'savanna', 'iceberg', 'canal-town', 'rainbow', 'world-tree',
+  'tulip-bloom',
 ];
 export const CATEGORY_IDS = ['landscape', 'nature', 'sky', 'animals', 'cities', 'fantasy', 'space', 'ocean', 'art'];
 export const DIFF_IDS = ['beginner', 'easy', 'medium', 'advanced', 'hard', 'expert', 'master', 'legend'];
@@ -276,6 +277,7 @@ const fr = zip({
     'Récif de corail', 'Phare', 'Plage de rêve', 'Vagues', 'Régate',
     'Mandala', 'Vitrail', 'Low poly', 'Papier marbré', 'Jeu de formes', 'Carreaux décoratifs',
     'Champs de tulipes', 'Savane', 'Iceberg', 'Canaux à l’heure bleue', 'Arc-en-ciel', 'Arbre-monde',
+    'Tulipes en fleurs',
   ],
   categories: ['Paysages', 'Nature', 'Ciel', 'Animaux', 'Villes', 'Fantastique', 'Espace', 'Mer', 'Art'],
   diffs: ['Débutant', 'Facile', 'Moyen', 'Avancé', 'Difficile', 'Expert', 'Maître', 'Légende'],
@@ -537,6 +539,7 @@ const es = zip({
     'Arrecife de coral', 'Faro', 'Playa de ensueño', 'Olas', 'Regata',
     'Mandala', 'Vidriera', 'Low poly', 'Papel marmolado', 'Juego de formas', 'Azulejos',
     'Campos de tulipanes', 'Sabana', 'Iceberg', 'Canales en la hora azul', 'Arcoíris', 'Árbol del mundo',
+    'Tulipanes en flor',
   ],
   categories: ['Paisajes', 'Naturaleza', 'Cielo', 'Animales', 'Ciudades', 'Fantasía', 'Espacio', 'Mar', 'Arte'],
   diffs: ['Principiante', 'Fácil', 'Medio', 'Avanzado', 'Difícil', 'Experto', 'Maestro', 'Leyenda'],
@@ -798,6 +801,7 @@ const it = zip({
     'Barriera corallina', 'Faro', 'Spiaggia da sogno', 'Onde', 'Regata',
     'Mandala', 'Vetrata', 'Low poly', 'Carta marmorizzata', 'Gioco di forme', 'Piastrelle',
     'Campi di tulipani', 'Savana', 'Iceberg', 'Canali all’ora blu', 'Arcobaleno', 'Albero del mondo',
+    'Tulipani in fiore',
   ],
   categories: ['Paesaggi', 'Natura', 'Cielo', 'Animali', 'Città', 'Fantasy', 'Spazio', 'Mare', 'Arte'],
   diffs: ['Principiante', 'Facile', 'Medio', 'Avanzato', 'Difficile', 'Esperto', 'Maestro', 'Leggenda'],
@@ -1059,6 +1063,7 @@ const pt = zip({
     'Recife de coral', 'Farol', 'Praia dos sonhos', 'Ondas', 'Regata',
     'Mandala', 'Vitral', 'Low poly', 'Papel marmorizado', 'Jogo de formas', 'Azulejos',
     'Campos de tulipas', 'Savana', 'Iceberg', 'Canais na hora azul', 'Arco-íris', 'Árvore do mundo',
+    'Tulipas em flor',
   ],
   categories: ['Paisagens', 'Natureza', 'Céu', 'Animais', 'Cidades', 'Fantasia', 'Espaço', 'Mar', 'Arte'],
   diffs: ['Iniciante', 'Fácil', 'Médio', 'Avançado', 'Difícil', 'Especialista', 'Mestre', 'Lenda'],

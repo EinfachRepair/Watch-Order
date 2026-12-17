@@ -4,7 +4,7 @@
  */
 import { Rng } from '../core/rng';
 import {
-  type Ctx, type RGB, fillSky, rgba, shade, mix, glow, grain, vignette, Noise2D, paintField, hslRgb, voxelTerrain, polygon,
+  type Ctx, type RGB, fillSky, rgba, shade, mix, glow, grain, vignette, Noise2D, paintField, hslRgb, voxelTerrain, polygon, cloud, vGradient,
 } from './kit';
 
 const smooth = (e0: number, e1: number, x: number) => {
@@ -269,4 +269,259 @@ export function lavenderField(c: Ctx, W: number, H: number, rng: Rng): void {
   glow(c, sunX, horizon, W * 0.45, sunCol, 0.22);
   grain(c, W, H, 0.04, 23);
   vignette(c, W, H, 0.28);
+}
+
+// ------------------------------------------------------------------ tulips
+
+type Tulip = { body: RGB; edge: RGB; dark: RGB };
+
+/** One tulip cup (three visible petals) with a light gradient; s = head height in pixels. */
+function tulipHead(c: Ctx, rng: Rng, x: number, y: number, s: number, t: Tulip, lightLeft: boolean, tilt: number): void {
+  const w = s * 0.8;
+  c.save();
+  c.translate(x, y);
+  c.rotate(tilt);
+  const petal = (cx: number, pw: number, ph: number, rot: number, col: RGB, edge: RGB, dark: RGB, open: number) => {
+    c.save();
+    c.translate(cx, s * 0.42);
+    c.rotate(rot);
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.bezierCurveTo(-pw * (0.62 + open), -ph * 0.08, -pw * 0.62, -ph * 0.78, 0, -ph);
+    c.bezierCurveTo(pw * 0.62, -ph * 0.78, pw * (0.62 + open), -ph * 0.08, 0, 0);
+    c.closePath();
+    const g = c.createLinearGradient(0, 0, 0, -ph);
+    g.addColorStop(0, rgba(dark));
+    g.addColorStop(0.45, rgba(col));
+    g.addColorStop(0.8, rgba(mix(col, edge, 0.55)));
+    g.addColorStop(1, rgba(edge));
+    c.fillStyle = g;
+    c.fill();
+    // side light
+    const g2 = c.createLinearGradient(-pw * 0.6, 0, pw * 0.6, 0);
+    g2.addColorStop(lightLeft ? 0 : 1, 'rgba(255,255,255,0.32)');
+    g2.addColorStop(0.5, 'rgba(255,255,255,0)');
+    g2.addColorStop(lightLeft ? 1 : 0, 'rgba(40,0,30,0.28)');
+    c.fillStyle = g2;
+    c.fill();
+    if (s > 26) {
+      // fine veins
+      c.strokeStyle = rgba(shade(col, -0.25), 0.25);
+      c.lineWidth = Math.max(0.5, s * 0.008);
+      for (let k = -2; k <= 2; k++) {
+        c.beginPath();
+        c.moveTo(0, -ph * 0.05);
+        c.quadraticCurveTo(k * pw * 0.14, -ph * 0.5, k * pw * 0.1, -ph * 0.92);
+        c.stroke();
+      }
+    }
+    c.restore();
+  };
+  const open = rng.range(0, 0.18);
+  const back = shade(t.body, -0.22);
+  petal(-w * 0.16, w * 0.62, s * 0.9, -0.22 - open, back, mix(t.edge, back, 0.3), shade(t.dark, -0.2), open);
+  petal(w * 0.16, w * 0.62, s * 0.9, 0.22 + open, back, mix(t.edge, back, 0.3), shade(t.dark, -0.2), open);
+  petal(-w * 0.1, w * 0.66, s * 0.95, -0.1 - open * 0.5, t.body, t.edge, t.dark, open);
+  petal(w * 0.1, w * 0.66, s * 0.95, 0.1 + open * 0.5, shade(t.body, -0.06), t.edge, t.dark, open);
+  petal(0, w * 0.7, s, rng.range(-0.05, 0.05), shade(t.body, 0.04), t.edge, t.dark, open * 0.5);
+  c.restore();
+}
+
+function tulipLeaf(c: Ctx, x: number, y: number, len: number, wid: number, ang: number, col: RGB, lightLeft: boolean): void {
+  c.save();
+  c.translate(x, y);
+  c.rotate(ang);
+  c.beginPath();
+  c.moveTo(-wid * 0.5, 0);
+  c.bezierCurveTo(-wid * 0.8, -len * 0.4, -wid * 0.3, -len * 0.85, wid * 0.08, -len);
+  c.bezierCurveTo(wid * 0.25, -len * 0.7, wid * 0.7, -len * 0.4, wid * 0.5, 0);
+  c.closePath();
+  const g = c.createLinearGradient(-wid * 0.6, 0, wid * 0.6, 0);
+  g.addColorStop(lightLeft ? 0 : 1, rgba(shade(col, 0.25)));
+  g.addColorStop(0.5, rgba(col));
+  g.addColorStop(lightLeft ? 1 : 0, rgba(shade(col, -0.35)));
+  c.fillStyle = g;
+  c.fill();
+  c.restore();
+}
+
+/** Deciduous tree with a loose leafy crown (many small leaf clumps). */
+function airyTree(c: Ctx, rng: Rng, x: number, baseY: number, h: number, leaf: RGB, haze: RGB, hazeA: number): void {
+  const trunk = mix([70, 62, 54], haze, hazeA);
+  c.strokeStyle = rgba(trunk);
+  c.lineCap = 'round';
+  c.lineWidth = Math.max(1, h * 0.035);
+  const crownY = baseY - h * 0.62;
+  c.beginPath();
+  c.moveTo(x, baseY);
+  c.lineTo(x + rng.range(-0.02, 0.02) * h, crownY);
+  c.stroke();
+  for (let i = 0; i < 5; i++) {
+    c.lineWidth = Math.max(0.6, h * 0.015);
+    c.beginPath();
+    c.moveTo(x, crownY + h * 0.05);
+    c.lineTo(x + rng.range(-0.25, 0.25) * h, crownY - rng.range(0.1, 0.3) * h);
+    c.stroke();
+  }
+  const cw = h * rng.range(0.28, 0.36);
+  const ch = h * 0.42;
+  const cy = baseY - h * 0.66;
+  const clumps = Math.max(40, Math.round(h * 2.6));
+  for (let i = 0; i < clumps; i++) {
+    const a = rng.next() * Math.PI * 2;
+    const r = Math.sqrt(rng.next());
+    const px = x + Math.cos(a) * r * cw;
+    const py = cy + Math.sin(a) * r * ch * 0.85 - ch * 0.05;
+    if (rng.chance(0.12) && r > 0.6) continue; // gaps in the crown
+    const lit = 0.5 + 0.5 * (-Math.sin(a) * r);
+    const col = mix(mix(shade(leaf, -0.35), shade(leaf, 0.2), lit), haze, hazeA);
+    c.fillStyle = rgba(col);
+    c.beginPath();
+    c.arc(px, py, h * rng.range(0.022, 0.05), 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+/** Low close-up of blooming tulip bands under a bright spring sky (new motif). */
+export function tulipBloom(c: Ctx, W: number, H: number, rng: Rng): void {
+  const s = W / 1000;
+  const horizon = H * rng.range(0.38, 0.42);
+  fillSky(c, W, H, [[0, '#1f5fc8'], [0.45, '#3f86e0'], [0.8, '#8fbdf0'], [1, '#d8ebfa']], horizon);
+  const lightLeft = rng.chance(0.6);
+  const sunX = lightLeft ? W * rng.range(0.12, 0.3) : W * rng.range(0.7, 0.88);
+  const sunY = H * rng.range(0.02, 0.08);
+  // a few cumulus clouds
+  for (let i = 0; i < rng.int(3, 6); i++) {
+    const cx = W * rng.next();
+    const cy = H * rng.range(0.12, 0.33);
+    const cw = W * rng.range(0.1, 0.22);
+    cloud(c, rng, cx, cy, cw, cw * 0.32, [255, 255, 255], [196, 212, 232], 0.95);
+  }
+  sunStar(c, rng, sunX, sunY, H * 0.018, [255, 248, 220], 12);
+  // long soft rays
+  c.save();
+  c.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI * 0.5 + (lightLeft ? -1 : 1) * rng.range(-0.1, 0.9);
+    const len = H * rng.range(0.4, 0.7);
+    const g = c.createLinearGradient(sunX, sunY, sunX + Math.cos(a) * len, sunY + Math.sin(a) * len);
+    g.addColorStop(0, 'rgba(255,255,240,0.14)');
+    g.addColorStop(1, 'rgba(255,255,240,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(sunX, sunY);
+    c.lineTo(sunX + Math.cos(a - 0.03) * len, sunY + Math.sin(a - 0.03) * len);
+    c.lineTo(sunX + Math.cos(a + 0.03) * len, sunY + Math.sin(a + 0.03) * len);
+    c.fill();
+  }
+  c.restore();
+
+  // grass strip and the tree row on the horizon
+  const haze: RGB = [200, 222, 244];
+  c.fillStyle = vGradient(c, 0, horizon - H * 0.004, horizon + H * 0.03, [[0, '#a4c48a'], [1, '#5f9a3e']]);
+  c.fillRect(0, horizon - H * 0.004, W, H * 0.034);
+  const treeH = H * rng.range(0.1, 0.14);
+  const gap = treeH * rng.range(0.55, 0.7);
+  for (let x = -gap * rng.next(); x < W + gap; x += gap * rng.range(0.85, 1.15)) {
+    const far = Math.abs(x - W * 0.5) / W; // slight barrel: trees smaller toward the edges
+    const th = treeH * (1 - far * 0.5) * rng.range(0.85, 1.1);
+    airyTree(c, rng, x, horizon + H * 0.004, th, [52, 110, 40], haze, 0.12 + far * 0.25);
+    if (rng.chance(0.4)) {
+      // flag poles between the trees
+      const fx = x + gap * 0.5;
+      const fh = th * rng.range(0.45, 0.6);
+      c.strokeStyle = 'rgba(220,220,220,0.9)';
+      c.lineWidth = Math.max(1, s * 0.8);
+      c.beginPath();
+      c.moveTo(fx, horizon + H * 0.004);
+      c.lineTo(fx, horizon - fh);
+      c.stroke();
+      c.fillStyle = rgba(rng.pick<RGB>([[200, 40, 50], [40, 90, 180], [240, 240, 240], [60, 150, 80]]), 0.9);
+      c.fillRect(fx, horizon - fh, fh * 0.22, fh * 0.14);
+    }
+  }
+
+  // bands of colour, far to near: each band holds rows of tulips at a depth range
+  const PALS: Tulip[] = [
+    { body: [228, 60, 140], edge: [255, 236, 246], dark: [150, 30, 80] }, // pink with white flame
+    { body: [236, 236, 228], edge: [255, 255, 252], dark: [168, 180, 140] }, // white
+    { body: [222, 32, 30], edge: [255, 110, 70], dark: [130, 14, 20] }, // red
+    { body: [255, 206, 40], edge: [255, 244, 170], dark: [190, 130, 20] }, // yellow
+    { body: [150, 70, 190], edge: [220, 170, 240], dark: [80, 30, 110] }, // purple
+    { body: [255, 128, 40], edge: [255, 200, 120], dark: [180, 60, 10] }, // orange
+  ];
+  const order = rng.pick([[2, 1, 0], [3, 2, 0], [4, 1, 2], [5, 3, 0], [2, 3, 4], [1, 4, 0]]);
+  // wide-angle lens close above the flowers, so the far colour bands still read as stripes
+  const camH = 0.95;
+  const f = 0.62;
+  const zFar = 44;
+  const zNear = 0.5;
+  const bandZ = [zFar, (camH * f) / rng.range(0.06, 0.08), (camH * f) / rng.range(0.13, 0.16), 0];
+  const bandOf = (z: number) => (z > bandZ[1] ? 0 : z > bandZ[2] ? 1 : 2);
+  // ground under the flowers: dark green with a band tint
+  paintField(c, W, H, (u, v) => {
+    const y = v * H;
+    const z = (camH * f * H) / Math.max(1, y - horizon);
+    if (z > zFar) return [96, 140, 70, 1];
+    const t = PALS[order[bandOf(z)]];
+    const col = mix([40, 70, 32], t.body, Math.min(0.85, 0.15 + z / 40));
+    return [col[0], col[1], col[2], 1];
+  }, 900, { x: 0, y: horizon + H * 0.02, w: W, h: H - horizon - H * 0.02 });
+  // tulip rows, back to front
+  const headH = 0.075;
+  const stemH = 0.42;
+  const asp = W / H;
+  let z = zFar;
+  while (z > zNear) {
+    const band = bandOf(z);
+    const t = PALS[order[band]];
+    const pxPerM = (f * H) / z;
+    const groundY = horizon + camH * pxPerM;
+    const headY = horizon + (camH - stemH) * pxPerM;
+    const hs = headH * pxPerM;
+    const spacing = 0.11 * pxPerM;
+    const fogA = Math.min(0.55, Math.pow(z / zFar, 1.5) * 0.55);
+    const x0 = -((z * asp) / f) * 0.6;
+    // fake fisheye: rows rise slightly toward the edges (like the reference photo)
+    const bend = (x: number) => -Math.pow((x - W / 2) / (W / 2), 2) * H * 0.018 * (1 - z / zFar);
+    for (let xm = x0 + rng.range(0, 0.1); xm < -x0; xm += 0.11 * rng.range(0.8, 1.2)) {
+      const sx = W / 2 + xm * pxPerM + rng.range(-0.3, 0.3) * spacing;
+      if (sx < -hs * 2 || sx > W + hs * 2) continue;
+      const hy = headY + bend(sx) + rng.range(-0.06, 0.06) * stemH * pxPerM;
+      let tt = t;
+      if (rng.chance(0.012)) tt = PALS[rng.int(0, PALS.length - 1)]; // stray colours
+      if (hs < 3) {
+        c.fillStyle = rgba(mix(mix(tt.body, tt.edge, rng.range(0, 0.4)), haze, fogA));
+        c.fillRect(sx - hs * 0.45, hy - hs * 0.5, Math.max(1, hs * 0.9), Math.max(1, hs));
+        continue;
+      }
+      // stem and leaves
+      c.strokeStyle = rgba(mix([70, 120, 50], haze, fogA));
+      c.lineWidth = Math.max(1, hs * 0.1);
+      c.beginPath();
+      c.moveTo(sx, hy + hs * 0.4);
+      c.lineTo(sx + rng.range(-0.1, 0.1) * hs, groundY + bend(sx));
+      c.stroke();
+      if (hs > 10) {
+        const leafC = mix(rng.pick<RGB>([[92, 140, 70], [78, 128, 76], [104, 150, 84]]), haze, fogA);
+        tulipLeaf(c, sx - hs * 0.1, groundY + bend(sx), (stemH * 0.55) * pxPerM, hs * 0.45, rng.range(-0.5, -0.1), leafC, lightLeft);
+        tulipLeaf(c, sx + hs * 0.1, groundY + bend(sx), (stemH * 0.45) * pxPerM, hs * 0.4, rng.range(0.1, 0.5), leafC, lightLeft);
+      }
+      if (hs < 9) {
+        const g = c.createLinearGradient(0, hy - hs * 0.5, 0, hy + hs * 0.5);
+        g.addColorStop(0, rgba(mix(tt.edge, haze, fogA)));
+        g.addColorStop(1, rgba(mix(tt.body, haze, fogA)));
+        c.fillStyle = g;
+        c.beginPath();
+        c.ellipse(sx, hy, hs * 0.36, hs * 0.5, 0, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        const ft: Tulip = { body: mix(tt.body, haze, fogA), edge: mix(tt.edge, haze, fogA), dark: mix(tt.dark, haze, fogA) };
+        tulipHead(c, rng, sx, hy - hs * 0.45, hs, ft, lightLeft, rng.range(-0.12, 0.12));
+      }
+    }
+    z -= Math.max(0.035, z * 0.045);
+  }
+  grain(c, W, H, 0.03, 31);
+  vignette(c, W, H, 0.22);
 }
