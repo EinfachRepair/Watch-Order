@@ -38,7 +38,7 @@ export function menuScreen(): Screen {
   const nextLevel = Math.min(p.maxUnlocked, BASE_LEVELS);
 
   const tile = (icon: string, title: string, sub: string, go: () => void, badge?: string) => {
-    const el = h('button', { class: 'tile', onclick: () => { audio.play('ui'); go(); } }, h('span', { class: 'ti' }, icon), h('div', null, h('div', { class: 'tt' }, title), h('div', { class: 'ts' }, sub)), badge ? h('span', { class: 'badge chip gold' }, badge) : null);
+    const el = h('button', { class: 'tile', onclick: () => { audio.play('ui'); go(); } }, h('span', { class: 'ti' }, icon), h('div', null, h('div', { class: 'tt' }, title), h('div', { class: 'ts' }, sub)), badge ? h('span', { class: 'badge' }, badge) : null);
     return el;
   };
 

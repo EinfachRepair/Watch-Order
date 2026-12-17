@@ -117,6 +117,13 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
   for (let b = 0; b < BOX_COUNT; b++) {
     const slot = h('div', { class: 'box-slot', role: 'button', tabindex: '0', 'aria-label': t('puzzle.box', { n: b + 1 }) }, `${t('puzzle.box', { n: b + 1 })}`);
     slot.addEventListener('click', () => openDrawer(b));
+    slot.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        openDrawer(b);
+      }
+    });
     boxSlots.push(slot);
     boxesEl.appendChild(slot);
   }

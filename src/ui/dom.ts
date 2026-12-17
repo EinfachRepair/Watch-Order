@@ -50,20 +50,46 @@ export interface ModalHandle {
   close(): void;
 }
 
+let dialogSeq = 0;
+
 export function modal(content: HTMLElement, opts: { dismissable?: boolean; className?: string; onClose?: () => void } = {}): ModalHandle {
   const back = h('div', { class: 'modal-back' });
-  const box = h('div', { class: 'modal ' + (opts.className ?? '') }, content);
+  const box = h('div', { class: 'modal ' + (opts.className ?? ''), role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }, content);
+  const heading = box.querySelector('h1, h2, h3');
+  if (heading) {
+    heading.id ||= `dlg-${++dialogSeq}`;
+    box.setAttribute('aria-labelledby', heading.id);
+  }
   back.appendChild(box);
   document.body.appendChild(back);
-  requestAnimationFrame(() => back.classList.add('show'));
+  const opener = document.activeElement as HTMLElement | null;
+  const focusables = () => [...box.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null);
+  requestAnimationFrame(() => {
+    back.classList.add('show');
+    // focus the main action (or the first control) so keyboard users can act right away
+    const f = focusables();
+    (box.querySelector<HTMLElement>('.btn.primary') ?? f[0] ?? box).focus({ preventScroll: true });
+  });
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     back.classList.remove('show');
     setTimeout(() => back.remove(), 250);
     document.removeEventListener('keydown', onKey);
+    if (opener?.isConnected && !document.querySelectorAll('.modal-back.show').length) opener.focus({ preventScroll: true });
     opts.onClose?.();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && opts.dismissable !== false) close();
+    else if (e.key === 'Tab') {
+      // keep focus inside the dialog
+      const f = focusables();
+      if (!f.length) return e.preventDefault();
+      const i = f.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+    }
   };
   document.addEventListener('keydown', onKey);
   if (opts.dismissable !== false) back.addEventListener('pointerdown', (e) => e.target === back && close());

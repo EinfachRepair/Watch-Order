@@ -305,6 +305,44 @@ await test('Sortierkästen: Randteile und nach Farben sortieren, Teil wieder her
   }
 });
 
+await test('Barrierefreiheit: axe (WCAG 2.1 AA) auf allen Bildschirmen, Tastaturbedienung', async () => {
+  const axeSrc = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+  const p = await newPage('a11y');
+  try {
+    const problems = [];
+    for (const s of ['menu', 'levels', 'challenges', 'duel', 'free', 'gallery', 'achievements', 'leaderboards', 'tables', 'settings', 'mp', 'puzzle']) {
+      if (s === 'puzzle') {
+        await p.evaluate(() => window.__puzzlara.app.go({ name: 'puzzle', config: window.__puzzlara.levelConfig(5, false, true) }));
+        await puzzleReady(p);
+        await closeTutorial(p);
+      } else if (s !== 'menu') await p.evaluate((n) => window.__puzzlara.app.go({ name: n }), s);
+      await p.waitForTimeout(700);
+      if (!(await p.evaluate(() => !!window.axe))) await p.addScriptTag({ content: axeSrc });
+      // meta-viewport is intentional: the puzzle table has its own pinch zoom
+      const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'], rules: { 'meta-viewport': { enabled: false } } })).violations.map((x) => `${x.id}(${x.nodes.length}): ${x.nodes[0].target.join(' ')}`));
+      for (const x of v) problems.push(`${s}: ${x}`);
+    }
+    assert(!problems.length, problems.join(' | '));
+    // keyboard: pause dialog with Escape, focus trapped inside, closes again
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(400);
+    const inside = [];
+    for (let i = 0; i < 8; i++) {
+      inside.push(await p.evaluate(() => !!document.activeElement?.closest('[role=dialog][aria-modal=true]')));
+      await p.keyboard.press('Tab');
+    }
+    assert(inside.every(Boolean), 'Fokus bleibt im Pause-Dialog');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(400);
+    assert(await p.evaluate(() => !document.querySelector('.modal-back')), 'Dialog schließt mit Escape');
+    await p.focus('.box-slot');
+    await p.keyboard.press('Enter');
+    assert(await p.evaluate(() => !!document.querySelector('.box-drawer')), 'Sortierkasten per Tastatur öffnen');
+  } finally {
+    await p.context().close();
+  }
+});
+
 await test('Smartphone-Ansicht (iPhone 13, Touch)', async () => {
   const p = await newPage('phone', { ...devices['iPhone 13'], locale: 'de-DE' });
   await p.waitForTimeout(1200);

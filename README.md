@@ -40,7 +40,8 @@ npm run typecheck
 npm run build        # Produktions-Build nach dist/
 npm run e2e          # baut dist/ und testet im Browser (Playwright): Level lösen, 4K-Export,
                      # Autosave, KI-Duell, Koop/Wettrennen mit zwei Browsern, Capacitor-Brücke,
-                     # Lautstärke-Messung aller Sounds, Sortierkästen, Smartphone-Ansicht
+                     # Lautstärke-Messung aller Sounds, Sortierkästen, Barrierefreiheit (axe, WCAG 2.1 AA,
+                     # Tastaturbedienung), Smartphone-Ansicht
 npm run assets:check # Lizenz-/Asset-Prüfung vor jedem Release
 ```
 

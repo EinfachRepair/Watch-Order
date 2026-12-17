@@ -244,7 +244,12 @@ async function canvasUrl(c: HTMLCanvasElement | OffscreenCanvas): Promise<string
 export function settingsScreen(): Screen {
   const body = h('div', { class: 'col' });
   const s = settings();
-  const row = (label: string, control: HTMLElement) => h('div', { class: 'setting' }, h('label', null, label), control);
+  const row = (label: string, control: HTMLElement) => {
+    // give sliders, selects and text fields an accessible name (the visible label is a sibling)
+    const c = control.matches('input, select') ? control : control.querySelector('input, select');
+    if (c && !c.closest('label') && !c.hasAttribute('aria-label')) c.setAttribute('aria-label', label);
+    return h('div', { class: 'setting' }, h('label', null, label), control);
+  };
   const sw = (key: keyof Settings) => {
     const b = h('button', { class: 'switch' + (s[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!s[key]), 'aria-label': key });
     b.addEventListener('click', () => {

@@ -36,7 +36,10 @@ class App {
   init(root: HTMLElement): void {
     this.root = root;
     document.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      // Space/Enter on a focused button presses the button instead of triggering a game shortcut
+      if ((e.key === ' ' || e.key === 'Enter') && (tag === 'BUTTON' || (e.target as HTMLElement)?.getAttribute?.('role') === 'button')) return;
       if (document.querySelector('.modal-back')) return;
       const handled = this.current?.onKey?.(e);
       if (handled) e.preventDefault();
@@ -95,7 +98,7 @@ export function pageScreen(title: string, body: HTMLElement, opts: { back?: () =
     { class: 'screen' },
     h('div', { class: 'page-bg' }),
     topbar(title, opts.back, ...(opts.right ?? [])),
-    h('div', { class: 'content' + (opts.narrow ? ' narrow' : '') }, body),
+    h('div', { class: 'content' + (opts.narrow ? ' narrow' : ''), tabindex: '0' }, body),
   );
 }
 
