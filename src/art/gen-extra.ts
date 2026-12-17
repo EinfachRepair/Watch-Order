@@ -397,26 +397,54 @@ function bolt(c: Ctx, rng: Rng, x0: number, y0: number, x1: number, y1: number, 
 
 export function thunderstorm(c: Ctx, W: number, H: number, rng: Rng): void {
   const horizon = H * rng.range(0.66, 0.72);
-  fillSky(c, W, H, [[0, '#0b0e1c'], [0.45, '#1d2238'], [0.85, '#4a4660'], [1, '#c58b6a']], horizon);
-  noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.62, coverage: 0.25, lit: [130, 138, 175], shadow: [16, 18, 30], alpha: 0.97, fromBelow: true, sx: 2.4, sy: 6 });
+  fillSky(c, W, H, [[0, '#0b0e1c'], [0.5, '#2a2c48'], [0.72, '#6a5a78'], [0.9, '#c07c6c'], [1, '#f2b27a']], horizon);
+  const n = new Noise2D(rng);
   const bx = W * rng.range(0.3, 0.7);
-  glow(c, bx, H * 0.3, W * 0.35, [150, 165, 255], 0.25);
-  bolt(c, rng, bx, H * 0.28, bx + rng.range(-0.08, 0.08) * W, horizon, W * 0.0025, 2);
+  const baseV = rng.range(0.4, 0.48); // underside of the storm cloud
+  const flashY = H * (baseV - 0.08);
+  // the storm cell: a dense mass with a ragged, pouched underside, lit from inside by the flash
+  const ar = W / H;
+  paintField(c, W, H, (u, v) => {
+    const pouch = Math.abs(Math.sin(u * ar * 18 + n.noise(u * 6, 2) * 3)) * 0.03 * smooth(0.2, 0.6, n.noise(u * 3, 5) + 0.5);
+    const edge = baseV + pouch + n.fbm(u * 5, v * 3, 4) * 0.05;
+    const dens = (edge - v) * 9 + n.fbm(u * 4 + 3, v * 5, 5) * 0.8;
+    if (dens <= 0) return [0, 0, 0, 0];
+    const a = Math.min(1, dens * 1.5);
+    const billow = n.fbm(u * 7 + 11, v * 9, 5);
+    const dx = (u * W - bx) / W;
+    const dy = (v * H - flashY) / H;
+    const flash = Math.exp(-(dx * dx * 9 + dy * dy * 14) * 5);
+    let col = mix([14, 16, 28], [64, 66, 96], clamp01(0.45 + billow * 0.9 - (baseV - v) * 0.6));
+    col = mix(col, [200, 204, 255], clamp01(flash * (0.45 + billow * 1.3)));
+    // warm light from below the horizon catches the underside
+    col = mix(col, [176, 112, 112], clamp01((v - baseV + 0.08) * 7) * 0.45);
+    return [col[0], col[1], col[2], a];
+  }, 1300, { x: 0, y: 0, w: W, h: H * (baseV + 0.1) });
+  // rain curtains hanging from the cloud base
+  paintField(c, W, H, (u, v) => {
+    const curtain = smooth(0.05, 0.45, n.fbm(u * 3 + 20, 1.3, 3) + 0.2);
+    if (curtain <= 0) return [0, 0, 0, 0];
+    const streak = 0.6 + n.noise(u * 220 + v * 30, v * 2) * 0.4;
+    const fade = smooth(baseV, baseV + 0.05, v) * (1 - smooth(horizon / H - 0.08, horizon / H + 0.02, v) * 0.6);
+    return [70, 76, 104, curtain * streak * fade * 0.6];
+  }, 1100, { x: 0, y: H * baseV, w: W, h: horizon - H * baseV });
+  bolt(c, rng, bx, flashY, bx + rng.range(-0.08, 0.08) * W, horizon, W * 0.0025, 2);
   if (rng.chance(0.6)) {
     const b2 = rng.chance(0.5) ? W * rng.range(0.05, 0.25) : W * rng.range(0.75, 0.95);
-    bolt(c, rng, b2, H * 0.35, b2 + rng.range(-0.05, 0.05) * W, horizon, W * 0.0015, 1);
+    bolt(c, rng, b2, H * (baseV - 0.02), b2 + rng.range(-0.05, 0.05) * W, horizon, W * 0.0015, 1);
   }
-  // plains
-  hill(c, rng, W, H, horizon, H * 0.01, '#1b1e1e');
-  const n = new Noise2D(rng);
+  // rolling plains, wet and catching the flash
+  hill(c, rng, W, H, horizon, H * 0.012, vGradient(c, 0, horizon - H * 0.015, horizon + H * 0.06, [[0, '#5a4a52'], [0.25, '#2a2a30'], [1, '#1c1f22']]));
+  hill(c, rng, W, H, horizon + H * 0.05, H * 0.02, vGradient(c, 0, horizon + H * 0.03, horizon + H * 0.1, [[0, '#2c2e2c'], [1, '#191c1b']]));
   paintField(c, W, H, (u, v) => {
     const d = (v * H - horizon) / (H - horizon);
-    const field = n.noise(u * 8 / (d + 0.1), d * 3) > 0 ? 1 : 0;
-    const light = clamp01(1 - Math.abs(u - bx / W) * 2.2) * (1 - d) * 0.5;
-    let col: RGB = field ? [62, 78, 52] : [84, 78, 48];
-    col = shade(col, -0.55 + light + n.noise(u * 40, v * 40) * 0.08);
+    const field = smooth(-0.05, 0.05, n.noise(u * 8 / (d + 0.1), d * 3));
+    const light = clamp01(1 - Math.abs(u - bx / W) * 2.2) * (1 - d) * 0.55;
+    let col = mix([84, 78, 48], [62, 78, 52], field);
+    col = shade(col, -0.6 + light + n.noise(u * 40, v * 40) * 0.08);
     return [col[0], col[1], col[2], 1];
-  }, 900, { x: 0, y: horizon + H * 0.006, w: W, h: H - horizon });
+  }, 1100, { x: 0, y: horizon + H * 0.075, w: W, h: H - horizon });
+  glow(c, bx, horizon, W * 0.12, [200, 210, 255], 0.35);
   // farmhouse and trees silhouettes
   const hx = W * rng.range(0.15, 0.85);
   const hy = horizon + H * 0.05;
@@ -429,9 +457,9 @@ export function thunderstorm(c: Ctx, W: number, H: number, rng: Rng): void {
   for (let i = 0; i < 5; i++) leafyTree(c, rng, hx + hw * (1.4 + i * 0.6), hy, H * rng.range(0.04, 0.07), [14, 16, 16], '#0a0b0c', 0.05);
   // rain
   c.save();
-  c.strokeStyle = 'rgba(200,210,240,0.1)';
+  c.strokeStyle = 'rgba(200,210,240,0.12)';
   c.lineWidth = Math.max(1, W / 1600);
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 1800; i++) {
     const x = rng.next() * W * 1.1;
     const y = rng.next() * H;
     const l = H * rng.range(0.02, 0.05);
@@ -1126,25 +1154,30 @@ export function alienWorld(c: Ctx, W: number, H: number, rng: Rng): void {
   disc(c, W * rng.range(0.1, 0.9), H * rng.range(0.08, 0.2), H * 0.03, rgba(hslRgb(hueA, 30, 80)));
   mountainRange(c, rng, W, H, { baseY: horizon, amp: H * 0.14, top: rgba(hslRgb(hueB, 30, 30)), rough: 0.7 });
   mist(c, W, horizon, H * 0.04, hslRgb(hueA, 60, 65), 0.4);
-  // rock spires
-  for (let i = 0; i < rng.int(5, 9); i++) {
-    const x = W * rng.next();
-    const base = horizon + H * rng.range(0.0, 0.3);
+  // the plain, rising softly out of the mist at the foot of the mountains
+  const ground0 = horizon + H * 0.02;
+  hill(c, rng, W, H, ground0, H * 0.012, vGradient(c, 0, horizon, H, [[0, rgba(hslRgb(hueB, 28, 26))], [0.4, rgba(hslRgb(hueB, 32, 16))], [1, rgba(hslRgb(hueB, 35, 7))]]));
+  mist(c, W, ground0, H * 0.03, hslRgb(hueA, 50, 55), 0.25);
+  // rock spires standing on the plain, drawn back to front
+  const spires = Array.from({ length: rng.int(5, 9) }, () => ({ x: W * rng.next(), base: ground0 + H * Math.pow(rng.next(), 1.4) * 0.28 }));
+  spires.sort((p1, p2) => p1.base - p2.base);
+  for (const { x, base } of spires) {
     const t = (base - horizon) / (H - horizon);
-    const h = H * rng.range(0.15, 0.4) * (0.5 + t);
-    const w = h * rng.range(0.08, 0.16);
-    const rockC = hslRgb(hueB + rng.range(-20, 20), 25, 18 + t * 10);
-    polygon(c, [[x - w, base], [x - w * 0.3, base - h * 0.6], [x - w * 0.1, base - h], [x + w * 0.25, base - h * 0.7], [x + w, base]], rgba(rockC));
-    polygon(c, [[x - w * 0.1, base - h], [x - w * 0.3, base - h * 0.6], [x - w, base], [x - w * 0.55, base]], rgba(shade(rockC, 0.35)));
+    const h = H * rng.range(0.15, 0.32) * (0.45 + t * 1.4);
+    const w = h * rng.range(0.08, 0.15);
+    const rockC = mix(hslRgb(hueB + rng.range(-20, 20), 25, 16 + t * 8), hslRgb(hueA, 40, 55), (1 - t) * 0.25);
+    c.fillStyle = rgba([0, 0, 0], 0.35);
+    c.beginPath();
+    c.ellipse(x, base, w * 1.6, w * 0.25, 0, 0, Math.PI * 2);
+    c.fill();
+    polygon(c, [[x - w, base + w * 0.08], [x - w * 0.3, base - h * 0.6], [x - w * 0.1, base - h], [x + w * 0.25, base - h * 0.7], [x + w, base + w * 0.08]], rgba(rockC));
+    polygon(c, [[x - w * 0.1, base - h], [x - w * 0.3, base - h * 0.6], [x - w, base + w * 0.08], [x - w * 0.55, base + w * 0.08]], rgba(shade(rockC, 0.35)));
   }
-  c.fillStyle = vGradient(c, 0, horizon, H, [[0, rgba(hslRgb(hueB, 30, 20))], [1, rgba(hslRgb(hueB, 35, 8))]]);
-  c.fillRect(0, horizon + H * 0.12, W, H);
-  hill(c, rng, W, H, horizon + H * 0.13, H * 0.02, rgba(hslRgb(hueB, 30, 16)));
   // bioluminescent plants
   const unit = W / 1000;
   for (let i = 0; i < 260; i++) {
     const x = rng.next() * W;
-    const y = horizon + H * 0.13 + Math.pow(rng.next(), 0.8) * (H - horizon);
+    const y = ground0 + Math.pow(rng.next(), 0.8) * (H - ground0);
     const t = (y - horizon) / (H - horizon);
     const h = H * (0.01 + t * 0.06);
     c.strokeStyle = rgba(hslRgb(hueA, 50, 30), 0.9);

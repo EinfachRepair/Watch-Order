@@ -55,7 +55,7 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
     // frame times while panning and zooming over the full table, for both ways of compositing the
     // table (A/B on the same device in the same run)
     const measure = () =>
-      new Promise<[number, number]>((res) => {
+      new Promise<number[]>((res) => {
         const frames: number[] = [];
         let last = performance.now();
         const tick = (now: number) => {
@@ -65,24 +65,30 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
           puzzle()?.view.panBy(Math.sin(frames.length / 10) * 12, 0);
           puzzle()?.view.zoomBy(frames.length % 20 < 10 ? 1.01 : 1 / 1.01);
           if (frames.length < 120) requestAnimationFrame(tick);
-          else {
-            frames.sort((a, b) => a - b);
-            res([frames[60], frames[114]]);
-          }
+          else res(frames);
         };
         requestAnimationFrame(tick);
       });
+    const pct = (frames: number[]): [number, number] => {
+      const f = [...frames].sort((a, b) => a - b);
+      return [f[Math.floor(f.length * 0.5)], f[Math.floor(f.length * 0.95)]];
+    };
     const fmt = ([a, b]: [number, number]) => `${a.toFixed(1)} / ${b.toFixed(1)} ms`;
-    // the first pass warms up caches, mipmaps and the JIT and is discarded; CI runs showed it
-    // inflating p95 several times over
+    const mode = async (single: boolean) => {
+      puzzle()?.view.setSingleLayer(single);
+      await wait(300);
+      return measure();
+    };
+    // the first pass warms up caches, mipmaps and the JIT and is discarded; the two variants are
+    // then measured in A-B-B-A order so neither profits from running later (CI runs showed
+    // whichever went first coming out worse)
     await measure();
-    const split = await measure();
-    puzzle()?.view.setSingleLayer(true);
-    await wait(300);
-    const single = await measure();
-    puzzle()?.view.setSingleLayer(false);
-    step('frame time 1000 pieces (p50/p95)', split[1] < 200, fmt(split));
-    step('frame time, single canvas (p50/p95)', true, fmt(single));
+    const split = await mode(false);
+    const single = await mode(true);
+    single.push(...(await mode(true)));
+    split.push(...(await mode(false)));
+    step('frame time 1000 pieces (p50/p95)', pct(split)[1] < 200, fmt(pct(split)));
+    step('frame time, single canvas (p50/p95)', true, fmt(pct(single)));
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     if (mem) step('JS heap', true, `${Math.round(mem.usedJSHeapSize / 1048576)} MB`);
     step('no script errors', errors.length === 0, errors.slice(0, 3));
