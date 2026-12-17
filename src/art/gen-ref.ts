@@ -4,7 +4,7 @@
  */
 import { Rng } from '../core/rng';
 import {
-  type Ctx, type RGB, fillSky, rgba, shade, mix, glow, grain, vignette, Noise2D, paintField, hslRgb, voxelTerrain, polygon, cloud, vGradient,
+  type Ctx, type RGB, fillSky, rgba, shade, mix, glow, grain, vignette, Noise2D, paintField, hslRgb, voxelTerrain, polygon, cloud, vGradient, reflect,
 } from './kit';
 
 const smooth = (e0: number, e1: number, x: number) => {
@@ -524,4 +524,194 @@ export function tulipBloom(c: Ctx, W: number, H: number, rng: Rng): void {
   }
   grain(c, W, H, 0.03, 31);
   vignette(c, W, H, 0.22);
+}
+
+// ------------------------------------------------------------------ cherry blossom & volcano
+
+/** Five-petal blossom. */
+function blossom(c: Ctx, x: number, y: number, r: number, rot: number, petal: RGB, heart: RGB): void {
+  for (let i = 0; i < 5; i++) {
+    const a = rot + (i / 5) * Math.PI * 2;
+    c.fillStyle = rgba(i % 2 ? petal : shade(petal, -0.04));
+    c.beginPath();
+    c.ellipse(x + Math.cos(a) * r * 0.52, y + Math.sin(a) * r * 0.52, r * 0.55, r * 0.42, a, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.fillStyle = rgba(heart);
+  c.beginPath();
+  c.arc(x, y, r * 0.17, 0, Math.PI * 2);
+  c.fill();
+}
+
+/** Blossom branch growing in from the left edge; returns nothing, draws wood then flowers. */
+function blossomBranches(c: Ctx, W: number, H: number, rng: Rng, starts: [number, number, number][]): void {
+  type Seg = { x1: number; y1: number; x2: number; y2: number; w: number; d: number };
+  const segs: Seg[] = [];
+  const grow = (x: number, y: number, ang: number, len: number, w: number, d: number) => {
+    const steps = 8;
+    let a = ang;
+    for (let i = 0; i < steps; i++) {
+      // twigs droop a little under the weight of the flowers
+      a += rng.range(-0.2, 0.2) + (ang - a) * 0.25 + (d > 0 ? 0.03 : 0);
+      const nx = x + (Math.cos(a) * len) / steps;
+      const ny = y + (Math.sin(a) * len) / steps;
+      const ww = w * (1 - (i / steps) * 0.7);
+      segs.push({ x1: x, y1: y, x2: nx, y2: ny, w: ww, d });
+      if (d < 3 && i > 0 && segs.length < 640 && rng.chance([0.7, 0.5, 0.36][d])) {
+        const side = rng.chance(0.5) ? 1 : -1;
+        grow(nx, ny, a + side * rng.range(0.4, 1.0), len * rng.range(0.38, 0.55), ww * 0.55, d + 1);
+      }
+      x = nx;
+      y = ny;
+    }
+  };
+  for (const [x, y, ang] of starts) grow(x, y, ang, W * rng.range(0.4, 0.52), H * 0.032, 0);
+  c.lineCap = 'round';
+  for (const sg of segs) {
+    c.strokeStyle = 'rgb(46,32,30)';
+    c.lineWidth = Math.max(1, sg.w);
+    c.beginPath();
+    c.moveTo(sg.x1, sg.y1);
+    c.lineTo(sg.x2, sg.y2);
+    c.stroke();
+  }
+  for (const sg of segs) {
+    if (sg.w < 3) continue;
+    c.strokeStyle = 'rgba(150,120,110,0.35)';
+    c.lineWidth = sg.w * 0.25;
+    c.beginPath();
+    c.moveTo(sg.x1, sg.y1 - sg.w * 0.25);
+    c.lineTo(sg.x2, sg.y2 - sg.w * 0.25);
+    c.stroke();
+  }
+  // flowers: tight clusters strung along the twigs; back layer darker, lit from above
+  const r0 = H * 0.0105;
+  for (let layer = 0; layer < 2; layer++) {
+    for (const sg of segs) {
+      if (rng.chance([0.7, 0.2, 0.08, 0.05][sg.d])) continue;
+      const t = rng.next();
+      const cx = sg.x1 + (sg.x2 - sg.x1) * t;
+      const cy = sg.y1 + (sg.y2 - sg.y1) * t;
+      const count = layer === 0 ? rng.int(4, 8) : rng.int(3, 6);
+      for (let f = 0; f < count; f++) {
+        const dy = rng.range(-1, 1) * r0 * 1.3;
+        const px = cx + rng.range(-1, 1) * r0 * 1.5;
+        const py = cy + dy;
+        const r = r0 * rng.range(0.75, 1.15);
+        const up = 0.5 - dy / (r0 * 2.6); // upper flowers catch more light
+        const tone = layer === 0 ? rng.range(0.25, 0.45) : rng.range(0, 0.2) * (1 - up * 0.6);
+        const petal = mix([255, 240, 245], [226, 150, 182], tone);
+        blossom(c, px, py, r, rng.next() * 6, petal, mix(petal, mix([224, 120, 156], [150, 60, 90], tone), 0.65));
+      }
+    }
+  }
+}
+
+/** Snow-capped volcano above a mirror lake, framed by a cherry branch in full bloom. */
+export function cherryBlossom(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const horizon = H * rng.range(0.6, 0.66);
+  const dusk = rng.chance(0.25);
+  fillSky(c, W, H, dusk
+    ? [[0, '#5b6fb6'], [0.5, '#c79bc0'], [0.85, '#f6c6b8'], [1, '#fde2cc']]
+    : [[0, '#3f86d8'], [0.55, '#7fb2e6'], [0.9, '#bcd8f2'], [1, '#d8e8f6']], horizon);
+  const asp = W / H;
+  const right = rng.chance(0.75);
+  const vu = right ? rng.range(0.14, 0.22) : rng.range(-0.22, -0.14);
+  const zc = 260;
+  const focal = 2.0;
+  const xc = (vu * asp * zc) / focal;
+  const R = 115;
+  const Hc = rng.range(34, 40);
+  const sideways = rng.range(0.85, 1.05);
+  const volc = (x: number, z: number) => {
+    const dx = (x - xc) / sideways;
+    const dz = z - zc;
+    const r = Math.hypot(dx, dz) / R;
+    if (r >= 1) return -1;
+    const ang = Math.atan2(dz, dx);
+    let h = Hc * Math.pow(1 - r, 1.75);
+    h = Math.min(h, Hc * 0.92 + (h - Hc * 0.92) * 0.15);
+    const gully = Math.abs(n.noise(ang * 9, r * 2.5));
+    h -= 1.6 * (1 - gully) * smooth(0.04, 0.4, r) * (1 - r);
+    return h + n.fbm(x * 0.05, z * 0.05, 3) * 0.6 * r;
+  };
+  voxelTerrain(c, W, H, {
+    horizon: horizon / H,
+    camH: 0.25,
+    focal,
+    zNear: zc - R - 5,
+    zFar: zc + R + 5,
+    height: volc,
+    light: [right ? -0.75 : 0.75, 0.55, -0.25],
+    haze: dusk ? [190, 170, 200] : [176, 200, 232],
+    hazeDist: 900,
+    maxW: 2600,
+    color: (x, z, lit, h) => {
+      if (h < 0) return [96, 110, 120];
+      const ang = Math.atan2(z - zc, (x - xc) / sideways);
+      const streak = n.noise(ang * 18, 1.3) * 0.5 + n.noise(ang * 41, 2.1) * 0.3;
+      const snowLine = Hc * (0.36 - streak * 0.2) + n.noise(x * 0.2, z * 0.2) * 1.2;
+      if (h > snowLine) {
+        const sh: RGB = dusk ? [176, 160, 200] : [150, 170, 210];
+        return mix(sh, [255, 255, 255], Math.min(1, lit * 1.15));
+      }
+      const low = smooth(Hc * 0.08, Hc * 0.3, h);
+      const rock = mix([44, 60, 62], mix([96, 92, 112], [110, 96, 96], streak * 0.5 + 0.5), low);
+      return mix(shade(rock, -0.4), shade(rock, 0.25), lit);
+    },
+  });
+  // a little cloud on the flank
+  const peakX = W * (0.5 + vu);
+  cloud(c, rng, peakX + (right ? -1 : 1) * W * rng.range(0.1, 0.18), horizon - H * rng.range(0.1, 0.16), W * 0.16, H * 0.05, [255, 255, 255], [200, 214, 234], 0.9);
+  // far shore: tree line, a few houses
+  const shoreY = horizon;
+  for (let i = 0; i < 1400; i++) {
+    const x = rng.next() * W;
+    const hgt = H * (0.006 + Math.pow(rng.next(), 2) * 0.016) * (0.6 + 0.8 * (n.noise(x / W * 6, 7) * 0.5 + 0.5));
+    c.fillStyle = rgba(mix([30, 48, 44], [70, 84, 80], rng.next() * 0.5));
+    c.beginPath();
+    c.ellipse(x, shoreY - hgt * 0.5, hgt * 0.5, hgt * 0.6, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  for (let i = 0; i < rng.int(3, 7); i++) {
+    const x = W * rng.range(0.3, 0.95);
+    const bw = W * rng.range(0.008, 0.025);
+    const bh = H * rng.range(0.006, 0.016);
+    c.fillStyle = rgba(mix([226, 214, 196], [190, 180, 170], rng.next()));
+    c.fillRect(x, shoreY - bh, bw, bh);
+    c.fillStyle = 'rgba(90,70,60,0.8)';
+    c.fillRect(x, shoreY - bh, bw, bh * 0.18);
+  }
+  c.fillStyle = 'rgb(40,52,50)';
+  c.fillRect(0, shoreY - 1, W, Math.max(2, H * 0.003));
+  reflect(c, W, H, Math.round(shoreY + Math.max(2, H * 0.003)), dusk ? [80, 80, 140] : [52, 92, 150], 0.38, 0.6);
+  // a lone boat
+  if (rng.chance(0.7)) {
+    const bx = W * rng.range(0.4, 0.7);
+    const by = horizon + H * rng.range(0.012, 0.03);
+    c.fillStyle = 'rgba(40,60,90,0.9)';
+    c.beginPath();
+    c.ellipse(bx, by, W * 0.01, H * 0.003, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillRect(bx - W * 0.001, by - H * 0.008, W * 0.002, H * 0.007);
+  }
+  // the blossom branch from the left (or right) edge
+  const from = right ? -W * 0.02 : W * 1.02;
+  const dir = right ? 0 : Math.PI;
+  blossomBranches(c, W, H, rng, [
+    [from, H * rng.range(0.05, 0.15), dir + (right ? 1 : -1) * rng.range(0.15, 0.35)],
+    [from, H * rng.range(0.35, 0.5), dir + (right ? -1 : 1) * rng.range(0.05, 0.25)],
+  ]);
+  // drifting petals
+  for (let i = 0; i < 90; i++) {
+    const x = rng.next() * W;
+    const y = rng.next() * H;
+    c.fillStyle = 'rgba(250,214,226,0.8)';
+    c.beginPath();
+    c.ellipse(x, y, H * 0.004, H * 0.0025, rng.next() * 3, 0, Math.PI * 2);
+    c.fill();
+  }
+  grain(c, W, H, 0.03, 37);
+  vignette(c, W, H, 0.18);
 }
