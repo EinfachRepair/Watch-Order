@@ -29,7 +29,7 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
     step('menu rendered', !!document.querySelector('.menu .logo'));
     const t0 = performance.now();
     app.go({ name: 'puzzle', config: levelConfig(150, false, true) });
-    const w = window as unknown as { __puzzlaraPuzzle?: { model: { count: number; groups: Map<number, unknown> }; view: { panBy(dx: number, dy: number): void; zoomBy(f: number): void; setSingleLayer(on: boolean): void } } };
+    const w = window as unknown as { __puzzlaraPuzzle?: { model: { count: number; groups: Map<number, unknown> }; view: { panBy(dx: number, dy: number): void; zoomBy(f: number): void; setSingleLayer(on: boolean): void; screenToWorld(sx: number, sy: number): [number, number]; groupAt(wx: number, wy: number): { locked: boolean } | null; fitAll(animate?: boolean): void; readonly viewSize: [number, number] } } };
     const puzzle = () => w.__puzzlaraPuzzle; // a function, so TS does not narrow across awaits
     let ready = false;
     while (!ready && performance.now() - t0 < 90000) {
@@ -79,10 +79,71 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
       await wait(300);
       return measure();
     };
-    // the first pass warms up caches, mipmaps and the JIT and is discarded; the two variants are
-    // then measured in A-B-B-A order so neither profits from running later (CI runs showed
-    // whichever went first coming out worse)
+    // dragging a piece with the camera still – the most common thing a player does, and where
+    // keeping the table pattern out of the per-frame drawing should pay off
+    let dragNote = '';
+    const measureDrag = () =>
+      new Promise<number[]>((res) => {
+        const pz = puzzle();
+        const canvas = document.querySelector<HTMLCanvasElement>('.table-canvas:not(.table-bg)');
+        if (!pz || !canvas) {
+          dragNote = !pz ? 'no puzzle' : 'no canvas';
+          return res([]);
+        }
+        // start from the whole table in view; dragging near the edge scrolls the table, so the
+        // pointer circles around the middle of the screen
+        pz.view.fitAll(false);
+        const [vw, vh] = pz.view.viewSize;
+        let at: [number, number] | null = null;
+        for (let i = 1; i < 12 && !at; i++) {
+          for (let j = 1; j < 12 && !at; j++) {
+            const sx = (vw * i) / 12;
+            const sy = (vh * j) / 12;
+            const g = pz.view.groupAt(...pz.view.screenToWorld(sx, sy));
+            if (g && !g.locked) at = [sx, sy];
+          }
+        }
+        if (!at) {
+          dragNote = 'no movable piece in view';
+          return res([]);
+        }
+        const r = canvas.getBoundingClientRect();
+        const ev = (type: string, x: number, y: number) =>
+          new PointerEvent(type, { pointerId: 41, clientX: r.left + x, clientY: r.top + y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerType: 'mouse', bubbles: true });
+        canvas.dispatchEvent(ev('pointerdown', at[0], at[1]));
+        const frames: number[] = [];
+        let last = performance.now();
+        const rad = Math.min(vw, vh) * 0.2;
+        const tick = (now: number) => {
+          frames.push(now - last);
+          last = now;
+          const a = frames.length / 12;
+          window.dispatchEvent(ev('pointermove', vw / 2 + Math.sin(a) * rad, vh / 2 + Math.cos(a) * rad));
+          if (frames.length < 120) requestAnimationFrame(tick);
+          else {
+            window.dispatchEvent(ev('pointerup', at![0], at![1]));
+            res(frames);
+          }
+        };
+        requestAnimationFrame(tick);
+      });
+    const dragMode = async (single: boolean) => {
+      puzzle()?.view.setSingleLayer(single);
+      await wait(300);
+      return measureDrag();
+    };
+    // the first pass warms up caches, mipmaps and the JIT and is discarded (CI runs showed it
+    // inflating p95 several times over); variants are measured A-B-B-A so neither profits from
+    // running later
     await measure();
+    const dSplit = await dragMode(false);
+    const dSingle = await dragMode(true);
+    dSingle.push(...(await dragMode(true)));
+    dSplit.push(...(await dragMode(false)));
+    if (dSplit.length && dSingle.length) {
+      step('drag frame time 1000 pieces (p50/p95)', true, fmt(pct(dSplit)));
+      step('drag frame time, single canvas (p50/p95)', true, fmt(pct(dSingle)));
+    } else step('drag measurement', false, `${dragNote} (${dSplit.length}/${dSingle.length} frames)`);
     const split = await mode(false);
     const single = await mode(true);
     single.push(...(await mode(true)));
