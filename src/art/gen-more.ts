@@ -625,3 +625,91 @@ export function canalTown(c: Ctx, W: number, H: number, rng: Rng): void {
   grain(c, W, H, 0.04, 64);
   vignette(c, W, H, 0.3);
 }
+
+// ───────────────────────── Rainbow after the rain ─────────────────────────
+
+export function rainbow(c: Ctx, W: number, H: number, rng: Rng): void {
+  const horizon = H * rng.range(0.6, 0.68);
+  const right = rng.chance(0.5); // the side the rain front is moving off to
+  fillSky(c, W, H, [[0, '#5a7fb0'], [0.55, '#a9c6e2'], [1, '#eef1e6']], horizon);
+  // the dark rain front on one side, clearing sky on the other
+  const n = new Noise2D(rng);
+  paintField(c, W, H, (u, v) => {
+    const side = right ? u : 1 - u;
+    const vv = v / (horizon / H);
+    const d = n.fbm(u * 3 + 5, v * 5, 5) * 1.1 + (side - 0.5) * 2.4 - vv * 0.3;
+    if (d <= 0) return [0, 0, 0, 0];
+    // the front thins out into rain towards the horizon instead of ending in a hard edge
+    const a = Math.min(1, d * 2) * (1 - Math.pow(Math.max(0, vv - 0.55) / 0.45, 1.5) * 0.85);
+    const lit = n.fbm(u * 6, v * 8 - 0.04, 4);
+    const col = mix([58, 64, 84], [150, 156, 176], Math.max(0, Math.min(1, 0.4 + lit)));
+    return [col[0], col[1], col[2], a * 0.95];
+  }, 1100, { x: 0, y: 0, w: W, h: horizon });
+  noiseClouds(c, W, H, rng, { y0: 0.04, y1: 0.3, coverage: -0.35, lit: [255, 255, 255], shadow: [190, 200, 220], alpha: 0.85 });
+  // rain still falling from the front
+  c.save();
+  c.strokeStyle = 'rgba(120,130,160,0.22)';
+  c.lineWidth = Math.max(1, W / 1500);
+  for (let i = 0; i < 700; i++) {
+    const u = rng.next() * 0.5;
+    const x = (right ? 1 - u : u) * W;
+    const y = H * rng.range(0.15, horizon / H);
+    const l = H * rng.range(0.03, 0.07);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x - l * 0.15, y + l);
+    c.stroke();
+  }
+  c.restore();
+  // primary and fainter secondary bow (colour order reversed), centred below the horizon
+  // the bow stands against the rain, opposite the sun
+  const cx = W * (right ? rng.range(0.58, 0.72) : rng.range(0.28, 0.42));
+  const cy = horizon + H * rng.range(0.1, 0.25);
+  const R = W * rng.range(0.36, 0.46);
+  const bands: RGB[] = [[120, 70, 200], [70, 110, 230], [60, 180, 210], [90, 200, 110], [250, 230, 90], [250, 160, 70], [235, 80, 70]];
+  const bow = (r: number, width: number, order: RGB[], alpha: number) => {
+    c.save();
+    c.globalCompositeOperation = 'screen';
+    const g = c.createRadialGradient(cx, cy, r - width / 2, cx, cy, r + width / 2);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    order.forEach((col, i) => g.addColorStop(0.08 + (i / (order.length - 1)) * 0.84, rgba(col, alpha)));
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(cx, cy, r + width / 2, Math.PI, 0);
+    c.arc(cx, cy, r - width / 2, 0, Math.PI, true);
+    c.fill();
+    c.restore();
+  };
+  // the sky inside the bow is a touch brighter, as in nature
+  const inner = c.createRadialGradient(cx, cy, 0, cx, cy, R);
+  inner.addColorStop(0, 'rgba(255,255,255,0)');
+  inner.addColorStop(0.85, 'rgba(255,255,255,0.08)');
+  inner.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = inner;
+  c.fillRect(0, 0, W, horizon);
+  bow(R, W * 0.045, bands, 0.42);
+  bow(R * 1.22, W * 0.06, [...bands].reverse(), 0.14);
+  // sunlit hills with fields and trees
+  const greens: RGB[] = [[150, 196, 92], [118, 178, 70], [86, 150, 56]];
+  for (let l = 0; l < 3; l++) {
+    const base = horizon + H * l * 0.08;
+    const col = mix(greens[l], [170, 190, 200], (2 - l) * 0.1);
+    hill(c, rng, W, H, base, H * (0.04 + l * 0.02), vGradient(c, 0, base - H * 0.06, H, [[0, rgba(shade(col, 0.22))], [0.5, rgba(col)], [1, rgba(shade(col, -0.3))]]));
+    for (let i = 0; i < 10 + l * 6; i++) {
+      leafyTree(c, rng, W * rng.next(), base + H * rng.range(0.01, 0.06), H * (0.025 + l * 0.02), shade(col, -0.25), rgba(shade(col, -0.6)), 0.25);
+    }
+  }
+  // wet grass glints in the foreground
+  sparklesLine(c, rng, W, H);
+  grain(c, W, H, 0.035, 65);
+  vignette(c, W, H, 0.22);
+}
+
+function sparklesLine(c: Ctx, rng: Rng, W: number, H: number): void {
+  for (let i = 0; i < 120; i++) {
+    const x = rng.next() * W;
+    const y = H * rng.range(0.85, 1);
+    glow(c, x, y, W * rng.range(0.002, 0.005), [255, 255, 240], 0.7);
+  }
+}

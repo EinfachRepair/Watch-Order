@@ -72,6 +72,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'cloud-sea', category: 'sky', name: { de: 'Wolkenmeer', en: 'Sea of Clouds' } },
   { id: 'thunderstorm', category: 'sky', name: { de: 'Gewitter', en: 'Thunderstorm' } },
   { id: 'hot-air-balloons', category: 'sky', name: { de: 'Heißluftballons', en: 'Hot Air Balloons' } },
+  { id: 'rainbow', category: 'sky', name: { de: 'Regenbogen', en: 'Rainbow' }, since: '2027-01-01' },
 
   { id: 'koi-pond', category: 'animals', name: { de: 'Koi-Teich', en: 'Koi Pond' } },
   { id: 'butterflies', category: 'animals', name: { de: 'Schmetterlinge', en: 'Butterflies' } },
