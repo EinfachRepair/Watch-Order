@@ -26,7 +26,7 @@ else
 fi
 # Gradle builds the unsigned bundle; signing is done here with SHA-256 – `cap build`'s jarsigner
 # call uses SHA-1, which current JDKs (and stores) treat as unsigned.
-(cd android && ./gradlew bundleRelease --no-daemon -q)
+(cd android && { ./gradlew bundleRelease --no-daemon -q || { sleep 90; ./gradlew bundleRelease --no-daemon -q; }; })
 AAB="$(mktemp -d)/puzzlara-release.aab"
 cp android/app/build/outputs/bundle/release/app-release.aab "$AAB"
 jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass "$KEYSTORE_PASS" \

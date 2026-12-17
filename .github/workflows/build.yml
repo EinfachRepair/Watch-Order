@@ -116,6 +116,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # Gradle dependencies from Maven Central / Google: cached, because Maven Central answers
+      # bursts of CI downloads with "429 Too Many Requests"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('platforms/mobile/package-lock.json') }}
+          restore-keys: gradle-${{ runner.os }}-
       - run: npm ci && npm run build
         env:
           VITE_SELFTEST: '1'
@@ -128,7 +137,8 @@ jobs:
           npx cap sync android
       - name: Build debug APK
         working-directory: platforms/mobile/android
-        run: ./gradlew assembleDebug --no-daemon
+        # one retry after a pause: dependency downloads fail now and then with 429/5xx
+        run: ./gradlew assembleDebug --no-daemon || { sleep 90; ./gradlew assembleDebug --no-daemon; }
       - uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk-selftest
