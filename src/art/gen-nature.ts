@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import {
-  type Ctx, type RGB, fillSky, sun, mountainRange, mist, rgba, shade, mix, vGradient, glow, grain, vignette,
-  noiseClouds, hslRgb, disc, hill, sampleLine, lightRays, leafyTree,
+  type Ctx, type RGB, fillSky, sun, mist, rgba, shade, mix, vGradient, glow, grain, vignette,
+  noiseClouds, hslRgb, disc, hill, sampleLine, lightRays, leafyTree, alpineRange,
 } from './kit';
 
 export function forestRays(c: Ctx, W: number, H: number, rng: Rng): void {
@@ -80,8 +80,8 @@ export function flowerMeadow(c: Ctx, W: number, H: number, rng: Rng): void {
   fillSky(c, W, H, [[0, '#4d8fe0'], [0.6, '#a9d5f7'], [1, '#f6f4e6']], H * 0.45);
   noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.38, coverage: -0.1, lit: [255, 255, 255], shadow: [170, 190, 220] });
   sun(c, W * rng.range(0.1, 0.9), H * 0.1, W * 0.02, [255, 255, 240], [255, 245, 200]);
-  mountainRange(c, rng, W, H, { baseY: H * 0.42, amp: H * 0.12, top: '#93a9cf', snow: 0.35, rough: 0.55, light: 0.6 });
-  hill(c, rng, W, H, H * 0.47, H * 0.03, '#7fae5a');
+  alpineRange(c, W, H, rng, { horizon: 0.46, haze: [196, 214, 238], sunSide: rng.range(-1, 1), height: rng.range(0.55, 0.75) });
+  hill(c, rng, W, H, H * 0.49, H * 0.025, vGradient(c, 0, H * 0.46, H * 0.56, [[0, '#9cc07a'], [1, '#7fae5a']]));
   const meadow = hill(c, rng, W, H, H * 0.55, H * 0.03, vGradient(c, 0, H * 0.5, H, [[0, '#86c060'], [1, '#2f6b2a']]));
   for (let i = 0; i < 18; i++) {
     const u = rng.next();

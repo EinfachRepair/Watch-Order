@@ -669,3 +669,62 @@ export function voxelTerrain(
   ctx.drawImage(c as CanvasImageSource, 0, 0, W, H);
   ctx.restore();
 }
+
+/**
+ * Distant alpine panorama as a lit heightfield: ridged peaks rising behind a flat plain at the
+ * horizon, rock flanks, snow above a ragged snow line and forest at the foot, all fading into
+ * the haze colour. Meant to be covered by nearer hills drawn afterwards.
+ */
+export function alpineRange(
+  ctx: Ctx,
+  W: number,
+  H: number,
+  rng: Rng,
+  o: { horizon: number; haze: RGB; sunSide?: number; height?: number; forest?: RGB; plain?: RGB },
+): void {
+  const n = new Noise2D(rng);
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  const amp = o.height ?? 1;
+  const ridge = (x: number, z: number) => {
+    let sum = 0;
+    let a = 0.5;
+    let f = 1;
+    for (let i = 0; i < 5; i++) {
+      const v = n.noise(x * f, z * f);
+      const r = 1 - Math.sqrt(v * v + 0.004);
+      sum += r * r * a;
+      a *= 0.5;
+      f *= 2.03;
+    }
+    return sum;
+  };
+  const height = (x: number, z: number) =>
+    smooth(130, 210, z) * (ridge(x * 0.012, z * 0.012) * 60 + n.fbm(x * 0.004, z * 0.004, 2) * 20) * amp - 2;
+  const forest = o.forest ?? [46, 80, 60];
+  const plain = o.plain ?? [110, 150, 90];
+  voxelTerrain(ctx, W, H, {
+    horizon: o.horizon,
+    camH: 3,
+    focal: 1,
+    zNear: 30,
+    zFar: 400,
+    height,
+    light: [o.sunSide ?? 0.6, 0.6, -0.45],
+    color: (x, z, lit, h) => {
+      const rough = n.noise(x * 0.1, z * 0.1);
+      if (h < 0) return mix(shade(plain, -0.2), plain, lit);
+      const rock = mix([58, 62, 80], [150, 146, 150], Math.min(1, lit * 1.15));
+      const snow = smooth(-0.2, 0.25, (h - 28 * amp) * 0.08 + (lit - 0.6) * 1.2 + rough * 0.3);
+      const trees = smooth(10 * amp, 5 * amp, h + rough * 3);
+      const wood = mix(shade(forest, -0.35), shade(forest, 0.2), Math.min(1, lit * 1.2));
+      const base = mix(rock, wood, trees);
+      return mix(base, mix([150, 170, 215], [255, 253, 250], Math.min(1, lit * 1.1)), snow * (1 - trees));
+    },
+    haze: o.haze,
+    hazeDist: 150,
+    maxW: 2000,
+  });
+}
