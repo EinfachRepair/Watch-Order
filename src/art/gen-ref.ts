@@ -1359,3 +1359,170 @@ export function christmasVillage(c: Ctx, W: number, H: number, rng: Rng): void {
   grain(c, W, H, 0.03, 47);
   vignette(c, W, H, 0.32);
 }
+
+// ------------------------------------------------------------------ night skyline
+
+/** Dense night skyline with coloured crown lights and long streaky reflections. */
+export function nightSkyline(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const shore = H * rng.range(0.6, 0.66);
+  fillSky(c, W, H, [[0, '#03050c'], [0.6, '#0a1430'], [1, '#1c2a52']], shore);
+  const COLS: RGB[] = [[70, 120, 255], [255, 40, 60], [200, 60, 255], [255, 90, 200], [80, 230, 220], [255, 255, 255]];
+  const warm: RGB[] = [[255, 214, 140], [255, 196, 110], [255, 230, 180], [226, 234, 255]];
+  type Tower = { x: number; w: number; top: number; layer: number; spire: number; crown: RGB | null; setback: number };
+  const towers: Tower[] = [];
+  const layers = [
+    { n: 44, hMin: 0.14, hMax: 0.36, fog: 0.4 },
+    { n: 38, hMin: 0.1, hMax: 0.46, fog: 0.15 },
+    { n: 26, hMin: 0.05, hMax: 0.2, fog: 0 },
+  ];
+  layers.forEach((L, li) => {
+    for (let i = 0; i < L.n; i++) {
+      const w = W * rng.range(0.022, 0.06) * (li === 2 ? 1.3 : 1);
+      const x = rng.next() * (W + w) - w / 2;
+      const centre = 1 - Math.abs(x / W - rng.range(0.35, 0.65)) * 1.2; // taller toward the middle
+      const hh = H * (L.hMin + (L.hMax - L.hMin) * Math.pow(rng.next(), 1.5) * Math.max(0.3, centre));
+      towers.push({
+        x, w, top: shore - H * 0.012 - hh, layer: li,
+        spire: li < 2 && rng.chance(0.12) ? H * rng.range(0.03, 0.08) : 0,
+        crown: rng.chance(li === 1 ? 0.22 : 0.08) ? rng.pick(COLS) : null,
+        setback: rng.chance(0.4) ? rng.int(1, 3) : 0,
+      });
+    }
+  });
+  // two landmark-free hero towers
+  for (let k = 0; k < 2; k++) {
+    towers.push({ x: W * rng.range(0.15, 0.85), w: W * rng.range(0.035, 0.05), top: shore - H * rng.range(0.42, 0.52), layer: 1, spire: H * rng.range(0.06, 0.1), crown: rng.pick(COLS), setback: 3 });
+  }
+  towers.sort((a, b) => a.layer - b.layer);
+  const fogCol: RGB = [24, 34, 66];
+  const win = Math.max(1, H * 0.0024);
+  for (const t of towers) {
+    const fog = layers[t.layer].fog;
+    const base = shore - H * 0.004;
+    const facade = mix(mix([14, 16, 24], [30, 30, 40], rng.next()), fogCol, fog);
+    // body with setbacks
+    const segs: [number, number, number][] = []; // x, w, top
+    let sx = t.x;
+    let sw = t.w;
+    let stop = t.top;
+    const totalH = base - t.top;
+    for (let k = 0; k <= t.setback; k++) {
+      const segTop = t.top + (totalH * k * 0.12);
+      segs.push([sx, sw, segTop]);
+      sx += sw * 0.1;
+      sw *= 0.8;
+      stop = segTop;
+    }
+    void stop;
+    segs.reverse();
+    for (const [x, w, top] of segs) {
+      c.fillStyle = rgba(facade);
+      c.fillRect(x, top, w, base - top);
+      // window grid
+      const sp = win * rng.range(2.2, 3.2);
+      const lit = rng.range(0.45, 0.85) * (1 - fog * 0.4);
+      const wc = rng.pick(warm);
+      const cols = Math.max(2, Math.floor((w - sp) / sp));
+      const rows = Math.floor((base - top - sp) / (sp * 1.25));
+      const ox = x + (w - cols * sp) / 2;
+      for (let r = 0; r < rows; r++) {
+        const rowLit = n.noise(x * 0.01, r * 0.3) * 0.3;
+        for (let q = 0; q < cols; q++) {
+          if (rng.next() > lit + rowLit) continue;
+          c.fillStyle = rgba(mix(shade(wc, rng.range(-0.2, 0.2)), fogCol, fog * 0.5), rng.range(0.8, 1));
+          c.fillRect(ox + q * sp, top + sp * 0.6 + r * sp * 1.25, win, win * 1.3);
+        }
+      }
+    }
+    const [tx, tw, ttop] = segs[0];
+    if (t.crown) {
+      // floodlit crown
+      const ch = Math.min(H * 0.07, (base - ttop) * 0.3);
+      const g = c.createLinearGradient(0, ttop, 0, ttop + ch);
+      g.addColorStop(0, rgba(t.crown, 0.85));
+      g.addColorStop(1, rgba(t.crown, 0));
+      c.fillStyle = g;
+      // floodlight reads as vertical bands of light on the facade
+      const bands = Math.max(3, Math.round(tw / (win * 3)));
+      for (let b = 0; b < bands; b++) c.fillRect(tx + (b / bands) * tw, ttop, (tw / bands) * 0.6, ch);
+      glow(c, tx + tw / 2, ttop + ch * 0.3, tw * 1.6, t.crown, 0.35 * (1 - fog));
+    }
+    if (t.spire) {
+      const col = t.crown ?? [200, 210, 230];
+      c.fillStyle = rgba(mix(col, fogCol, fog));
+      c.beginPath();
+      c.moveTo(tx + tw * 0.35, ttop);
+      c.lineTo(tx + tw / 2, ttop - t.spire);
+      c.lineTo(tx + tw * 0.65, ttop);
+      c.fill();
+      glow(c, tx + tw / 2, ttop - t.spire * 0.5, t.spire * 0.6, col, 0.3);
+      fairyLight(c, tx + tw / 2, ttop - t.spire, H * 0.0018, [255, 60, 60]);
+    }
+  }
+  // waterfront: piers and a lit promenade
+  c.fillStyle = 'rgb(16,18,26)';
+  c.fillRect(0, shore - H * 0.018, W, H * 0.018);
+  for (let i = 0; i < 26; i++) {
+    const x = rng.next() * W;
+    const w = W * rng.range(0.02, 0.07);
+    const h = H * rng.range(0.008, 0.02);
+    c.fillStyle = rgba(rng.pick<RGB>([[34, 40, 54], [24, 60, 70], [40, 36, 46]]));
+    c.fillRect(x, shore - h - H * 0.004, w, h);
+    c.fillStyle = rgba(rng.pick<RGB>([[120, 255, 220], [255, 220, 150], [255, 255, 255]]), 0.8);
+    c.fillRect(x, shore - h - H * 0.004, w, Math.max(1, H * 0.0016));
+  }
+  for (let i = 0; i < 160; i++) fairyLight(c, rng.next() * W, shore - H * rng.range(0.002, 0.02), H * rng.range(0.001, 0.0022), rng.pick(warm));
+  // bloom: blurred additive copy of the bright city
+  const sy = Math.round(shore);
+  const small = makeCanvas(Math.max(8, Math.round(W / 10)), Math.max(8, Math.round(sy / 10)));
+  const sx2 = ctx2d(small);
+  sx2.imageSmoothingEnabled = true;
+  sx2.drawImage(c.canvas as CanvasImageSource, 0, 0, W, sy, 0, 0, small.width, small.height);
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = 0.35;
+  c.imageSmoothingEnabled = true;
+  c.drawImage(small as CanvasImageSource, 0, 0, W, sy);
+  c.restore();
+  // reflection: mirrored, vertically smeared light columns
+  const snap = makeCanvas(W, sy);
+  ctx2d(snap).drawImage(c.canvas as CanvasImageSource, 0, 0, W, sy, 0, 0, W, sy);
+  c.fillStyle = 'rgb(6,10,22)';
+  c.fillRect(0, sy, W, H - sy);
+  const rh = H - sy;
+  const refl = makeCanvas(W, rh);
+  const rx = ctx2d(refl);
+  // flip, stretch, and smear vertically through a tiny intermediate
+  const tiny = makeCanvas(W, Math.max(4, Math.round(rh / 40)));
+  const tx2 = ctx2d(tiny);
+  tx2.save();
+  tx2.translate(0, tiny.height);
+  tx2.scale(1, -1);
+  tx2.drawImage(snap as CanvasImageSource, 0, sy - rh * 0.55, W, rh * 0.55, 0, 0, W, tiny.height);
+  tx2.restore();
+  rx.imageSmoothingEnabled = true;
+  rx.drawImage(tiny as CanvasImageSource, 0, 0, W, rh);
+  const strip = Math.max(1, Math.round(H / 400));
+  for (let y = 0; y < rh; y += strip) {
+    const off = (n.noise(y * 0.03, 3) * 0.75 + n.noise(y * 0.11, 5) * 0.25) * W * 0.004 * (1 + (y / rh) * 2);
+    c.globalAlpha = 1 - (y / rh) * 0.25;
+    c.drawImage(refl as CanvasImageSource, 0, y, W, strip, off - W * 0.02, sy + y, W * 1.04, strip);
+  }
+  c.globalAlpha = 0.45;
+  c.globalCompositeOperation = 'lighter';
+  c.drawImage(refl as CanvasImageSource, 0, sy);
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+  // bright ripple glints
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 500; i++) {
+    const y = sy + Math.pow(rng.next(), 1.3) * rh;
+    const x = rng.next() * W;
+    c.fillStyle = `rgba(255,220,170,${rng.range(0.03, 0.12)})`;
+    c.fillRect(x, y, W * rng.range(0.004, 0.02), Math.max(1, H * 0.001));
+  }
+  c.globalCompositeOperation = 'source-over';
+  grain(c, W, H, 0.03, 53);
+  vignette(c, W, H, 0.3);
+}

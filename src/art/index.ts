@@ -37,7 +37,7 @@ export const GENERATORS: Record<string, Generator> = {
   'bird-flock': A.birdFlock,
   'whale-depths': A.whaleDepths,
   'tropical-fish': R.tropicalFish,
-  'night-skyline': C.nightSkyline,
+  'night-skyline': REF.nightSkyline,
   'neon-city': C.neonCity,
   'harbor-town': C.harborTown,
   'sunset-skyline': C.sunsetSkyline,

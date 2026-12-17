@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, rgba, shade, mix, vGradient, glow, grain, vignette,
-  noiseClouds, hslRgb, disc, reflect, stars, mountainRange, leafyTree,
+  noiseClouds, hslRgb, reflect, mountainRange, leafyTree,
 } from './kit';
 
 interface SkylineOpts {
@@ -78,25 +78,6 @@ function skyline(c: Ctx, W: number, H: number, o: SkylineOpts): void {
     }
     x += bw + W * rng.range(0, 0.006);
   }
-}
-
-export function nightSkyline(c: Ctx, W: number, H: number, rng: Rng): void {
-  const horizon = H * 0.68;
-  fillSky(c, W, H, [[0, '#050a1e'], [0.6, '#16264d'], [1, '#3b3f6e']], horizon);
-  stars(c, rng, W, H, 500, 0.5);
-  const mx = W * rng.range(0.15, 0.85);
-  const my = H * rng.range(0.12, 0.25);
-  glow(c, mx, my, W * 0.15, [180, 190, 255], 0.35);
-  disc(c, mx, my, W * 0.035, '#f6f2df');
-  disc(c, mx + W * 0.012, my - W * 0.005, W * 0.006, 'rgba(180,170,140,0.35)');
-  disc(c, mx - W * 0.01, my + W * 0.01, W * 0.004, 'rgba(180,170,140,0.35)');
-  noiseClouds(c, W, H, rng, { y0: 0.05, y1: 0.45, coverage: -0.35, lit: [120, 130, 180], shadow: [30, 40, 80], alpha: 0.5 });
-  skyline(c, W, H, { baseY: horizon - H * 0.005, minH: 0.12, maxH: 0.32, color: [40, 50, 90], windowColor: [255, 220, 150], lit: 0.15, rng, density: 0.8 });
-  skyline(c, W, H, { baseY: horizon, minH: 0.08, maxH: 0.28, color: [18, 22, 45], windowColor: [255, 210, 130], lit: 0.32, rng });
-  glow(c, W / 2, horizon, W * 0.7, [255, 170, 90], 0.12);
-  reflect(c, W, H, horizon, [8, 14, 34], 0.25, 1.2);
-  grain(c, W, H, 0.05, 22);
-  vignette(c, W, H, 0.35);
 }
 
 export function neonCity(c: Ctx, W: number, H: number, rng: Rng): void {
