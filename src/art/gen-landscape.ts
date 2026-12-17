@@ -205,10 +205,65 @@ export function winterValley(c: Ctx, W: number, H: number, rng: Rng): void {
     disc(c, W * 0.78, H * 0.14, W * 0.03, '#f4f1e0');
     glow(c, W * 0.78, H * 0.14, W * 0.12, [200, 210, 255], 0.35);
   }
-  const far: RGB = night ? [120, 130, 180] : [170, 180, 215];
-  mountainRange(c, rng, W, H, { baseY: H * 0.5, amp: H * 0.22, top: rgba(far), snow: 0.75, rough: 0.55, peakBias: 0.3 });
-  mist(c, W, H * 0.5, H * 0.04, night ? [90, 100, 160] : [240, 235, 245], 0.5);
-  mountainRange(c, rng, W, H, { baseY: H * 0.6, amp: H * 0.12, top: rgba(shade(far, -0.25)), snow: 0.6, light: 1, rough: 0.6 });
+  // alpine range as a lit heightfield: sharp ridged peaks behind a broad valley, snow above a
+  // ragged snow line and on gentle, sun-facing slopes; dark rock in the steep flanks
+  const n = new Noise2D(rng);
+  const horizon = 0.5;
+  const valley = rng.range(-0.15, 0.15);
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  // ridged noise with a softened crease: the hard |n| kink made the lighting flicker along crests
+  const ridge = (x: number, z: number) => {
+    let sum = 0;
+    let amp = 0.5;
+    let f = 1;
+    for (let i = 0; i < 5; i++) {
+      const v = n.noise(x * f, z * f);
+      const r = 1 - Math.sqrt(v * v + 0.004);
+      sum += r * r * amp;
+      amp *= 0.5;
+      f *= 2.03;
+    }
+    return sum;
+  };
+  const height = (x: number, z: number) => {
+    const rise = smooth(10, 46, z) * (0.55 + 0.45 * smooth(0, 1, Math.abs(x / z - valley) * 2.5));
+    return rise * (ridge(x * 0.028, z * 0.028) * 27 + n.fbm(x * 0.01, z * 0.01, 2) * 9) - 1;
+  };
+  const snowLine = rng.range(8, 12);
+  const snowLit: RGB = night ? [205, 214, 245] : [255, 252, 248];
+  const snowShade: RGB = night ? [62, 74, 128] : [138, 158, 205];
+  const rockLit: RGB = night ? [84, 88, 122] : [124, 116, 118];
+  const rockShade: RGB = night ? [28, 34, 60] : [50, 54, 76];
+  const forest: RGB = night ? [20, 34, 44] : [34, 62, 58];
+  const sunSide = night ? 0.7 : rng.range(-1, 1);
+  voxelTerrain(c, W, H, {
+    horizon,
+    camH: 2.4,
+    focal: 1,
+    zNear: 2,
+    zFar: 240,
+    height,
+    light: [sunSide, 0.6, -0.45],
+    color: (x, z, lit, h) => {
+      const rough = n.noise(x * 0.3, z * 0.3);
+      // snow clings above the snow line and on gentle slopes that face the light
+      const snow = smooth(-0.2, 0.25, (h - snowLine) * 0.22 + (lit - 0.62) * 1.3 + rough * 0.3);
+      let rock = mix(rockShade, rockLit, Math.min(1, lit * 1.15));
+      // conifer forest on the lower slopes, dusted with snow
+      const trees = smooth(5.5, 3, h + rough * 1.2) * smooth(-0.6, 0.8, h);
+      const wood = mix(shade(forest, -0.35), shade(forest, 0.25), Math.min(1, lit * 1.2));
+      rock = mix(rock, mix(wood, snowShade, Math.max(0, n.noise(x * 5, z * 5)) * 0.35), trees);
+      const sn = mix(snowShade, snowLit, Math.min(1, Math.pow(lit, 0.8) * 1.15));
+      return mix(rock, sn, Math.min(1, snow * (1 - trees * 0.7)));
+    },
+    haze: night ? [92, 104, 160] : [222, 222, 240],
+    hazeDist: 95,
+    maxW: 2200,
+  });
+  mist(c, W, H * 0.62, H * 0.06, night ? [90, 100, 160] : [245, 240, 248], 0.3);
   // snowy ground
   const ground = hill(c, rng, W, H, H * 0.7, H * 0.03, vGradient(c, 0, H * 0.66, H, [[0, night ? '#c7cff0' : '#ffffff'], [1, night ? '#7d88bf' : '#cbd6f0']]));
   // snowy pines
