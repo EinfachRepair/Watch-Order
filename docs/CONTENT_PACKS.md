@@ -1,6 +1,6 @@
 # Inhaltspakete (lizenzierte Bilder)
 
-Neben den 64 prozeduralen Motiven kann Puzzlara beliebig viele **Bildpakete** laden – z. B. CC0-Fotos,
+Neben den 65 prozeduralen Motiven kann Puzzlara beliebig viele **Bildpakete** laden – z. B. CC0-Fotos,
 Auftragsillustrationen oder lizenzierte Marken-Motive. Pakete erscheinen automatisch im Modus
 „Freies Puzzeln“ und können in künftigen Versionen der Kampagne zugeordnet werden.
 

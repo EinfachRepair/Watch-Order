@@ -100,6 +100,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'airships', category: 'fantasy', name: { de: 'Luftschiffe', en: 'Airships' } },
   { id: 'world-tree', category: 'fantasy', name: { de: 'Weltenbaum', en: 'World Tree' }, since: '2027-01-01' },
   { id: 'tulip-bloom', category: 'nature', name: { de: 'Tulpenblüte', en: 'Tulip Bloom' }, since: '2027-01-01' },
+  { id: 'autumn-lake', category: 'landscape', name: { de: 'Herbstsee', en: 'Autumn Lake' }, since: '2027-01-01' },
 
   { id: 'nebula', category: 'space', name: { de: 'Nebel', en: 'Nebula' } },
   { id: 'ringed-planet', category: 'space', name: { de: 'Ringplanet', en: 'Ringed Planet' } },

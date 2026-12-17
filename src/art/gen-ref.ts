@@ -4,7 +4,7 @@
  */
 import { Rng } from '../core/rng';
 import {
-  type Ctx, type RGB, fillSky, rgba, shade, mix, glow, grain, vignette, Noise2D, paintField, hslRgb, voxelTerrain, polygon, cloud, vGradient, reflect,
+  type Ctx, type RGB, fillSky, rgba, shade, mix, glow, grain, vignette, Noise2D, paintField, hslRgb, voxelTerrain, polygon, cloud, vGradient, reflect, makeCanvas, ctx2d,
 } from './kit';
 
 const smooth = (e0: number, e1: number, x: number) => {
@@ -875,4 +875,145 @@ export function alpineLake(c: Ctx, W: number, H: number, rng: Rng): void {
   for (const [x, b, h] of trees) fir(c, rng, x, b, h, mix(col, [60, 96, 52], rng.next() * 0.4), lightLeft);
   grain(c, W, H, 0.03, 41);
   vignette(c, W, H, 0.2);
+}
+
+// ------------------------------------------------------------------ autumn lake
+
+/** Leafy deciduous crown as clustered leaf clumps, lit from the upper left/right. */
+function autumnCrown(c: Ctx, rng: Rng, n: Noise2D, x: number, y: number, w: number, h: number, cols: RGB[], lightLeft: boolean, haze: RGB, hazeA: number, leaf: number): void {
+  const count = Math.round((w * h) / (leaf * leaf) * 0.9);
+  const seed = rng.next() * 100;
+  for (let i = 0; i < count; i++) {
+    // fill an irregular ellipse, denser toward the centre
+    const a = rng.next() * Math.PI * 2;
+    const r = Math.pow(rng.next(), 0.6);
+    const edge = 0.8 + 0.35 * n.noise(Math.cos(a) * 1.5 + seed, Math.sin(a) * 1.5);
+    if (r > edge) continue;
+    const px = x + Math.cos(a) * r * w * 0.5;
+    const py = y + Math.sin(a) * r * h * 0.5;
+    const pick = n.noise(px * 0.01 + seed, py * 0.01) * 0.5 + 0.5;
+    let col = cols[Math.min(cols.length - 1, Math.floor(pick * cols.length))];
+    col = mix(col, cols[Math.floor(rng.next() * cols.length)], 0.25);
+    const lit = ((lightLeft ? -1 : 1) * Math.cos(a) * 0.5 - Math.sin(a) * 0.8) * r;
+    col = shade(col, lit * 0.32 + rng.range(-0.1, 0.1) - (1 - r) * 0.08);
+    c.fillStyle = rgba(mix(col, haze, hazeA));
+    c.beginPath();
+    c.arc(px, py, leaf * rng.range(0.6, 1.2), 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+/** Blazing autumn forest along a still lake, mirrored in the water (new motif). */
+export function autumnLake(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const shore = H * rng.range(0.5, 0.56);
+  fillSky(c, W, H, [[0, '#2f73c8'], [0.55, '#5b98da'], [0.85, '#9cc2e6'], [1, '#c8dcee']], shore);
+  cloud(c, rng, W * rng.range(0.02, 0.2), shore - H * rng.range(0.08, 0.14), W * 0.16, H * 0.05, [250, 250, 252], [196, 206, 224], 0.85);
+  const lightLeft = rng.chance(0.6);
+  const haze: RGB = [170, 196, 226];
+  const PAL: RGB[][] = [
+    [[196, 34, 18], [226, 64, 24], [240, 98, 28]], // red maple
+    [[236, 104, 20], [250, 140, 30], [255, 170, 48]], // orange
+    [[240, 176, 40], [250, 206, 70], [222, 150, 30]], // yellow
+    [[110, 132, 40], [150, 150, 44], [86, 110, 40]], // still green
+  ];
+  const weights = [0.32, 0.34, 0.2, 0.14];
+  const pickPal = () => {
+    let r = rng.next();
+    for (let i = 0; i < PAL.length; i++) if ((r -= weights[i]) <= 0) return PAL[i];
+    return PAL[0];
+  };
+  // far low shore on one side
+  const farSide = lightLeft ? 0 : 1;
+  const forestStart = W * (farSide === 0 ? rng.range(0.06, 0.14) : 0);
+  const forestEnd = W * (farSide === 1 ? rng.range(0.86, 0.94) : 1);
+  c.fillStyle = rgba(mix([60, 80, 60], haze, 0.55));
+  c.fillRect(0, shore - H * 0.012, W, H * 0.012);
+  for (let i = 0; i < 700; i++) {
+    const x = rng.next() * W;
+    if (x > forestStart + W * 0.02 && x < forestEnd - W * 0.02) continue;
+    c.fillStyle = rgba(mix(pickPal()[rng.int(0, 2)], haze, 0.55));
+    c.beginPath();
+    c.arc(x, shore - H * rng.range(0.008, 0.02), H * rng.range(0.003, 0.007), 0, Math.PI * 2);
+    c.fill();
+  }
+  // forest: back row (hazy, smaller) then front rows
+  const leaf = H * 0.0042;
+  const rows = [
+    { top: 0.4, hgt: [0.3, 0.42], haze: 0.18, gap: 0.05 },
+    { top: 0.32, hgt: [0.26, 0.38], haze: 0.08, gap: 0.06 },
+    { top: 0.2, hgt: [0.18, 0.28], haze: 0, gap: 0.07 },
+  ];
+  // shadowed forest interior behind the crowns, so gaps read as depth and not as sky
+  const massTop = (x: number) => shore - H * (0.26 + n.fbm(x / W * 5, 9, 3) * 0.08);
+  const mass: [number, number][] = [[forestStart, shore]];
+  for (let x = forestStart; x <= forestEnd; x += W / 200) mass.push([x, massTop(x)]);
+  mass.push([forestEnd, shore]);
+  polygon(c, mass, rgba(mix([70, 40, 22], haze, 0.1)));
+  // a tall pine rising above the canopy
+  const pineX = forestStart + W * rng.range(0.06, 0.16);
+  rows.forEach((row, ri) => {
+    for (let x = forestStart - W * 0.03; x < forestEnd + W * 0.03; x += W * row.gap * rng.range(0.6, 1.1)) {
+      const hh = H * rng.range(row.hgt[0], row.hgt[1]);
+      const ww = hh * rng.range(0.6, 0.9);
+      const cy = shore - H * 0.02 - hh * 0.5 - (ri === 2 ? -H * 0.06 : 0) - n.noise(x / W * 4, ri) * H * 0.05;
+      // trunks (birches show white)
+      if (ri >= 1) {
+        const birch = rng.chance(0.3);
+        c.strokeStyle = rgba(mix(birch ? [226, 224, 216] : [70, 56, 46], haze, row.haze));
+        c.lineWidth = Math.max(1, H * 0.003);
+        for (let k = 0; k < 2; k++) {
+          const tx = x + rng.range(-0.2, 0.2) * ww;
+          c.beginPath();
+          c.moveTo(tx, shore);
+          c.lineTo(tx + rng.range(-0.02, 0.02) * hh, cy);
+          c.stroke();
+        }
+      }
+      autumnCrown(c, rng, n, x, cy, ww, hh, pickPal(), lightLeft, haze, row.haze, leaf * (ri === 2 ? 1.1 : 0.85));
+    }
+    if (ri === 1) fir(c, rng, pineX, shore - H * 0.02, H * rng.range(0.42, 0.5), [40, 70, 40], lightLeft);
+  });
+  // shrubs along the waterline
+  for (let i = 0; i < 900; i++) {
+    const x = forestStart + rng.next() * (forestEnd - forestStart);
+    const col = shade(rng.pick<RGB>([[150, 150, 50], [200, 120, 40], [110, 120, 50], [210, 80, 30]]), rng.range(-0.45, -0.1));
+    c.fillStyle = rgba(col);
+    c.beginPath();
+    c.arc(x, shore - H * Math.pow(rng.next(), 2) * 0.035, leaf * rng.range(0.8, 1.6), 0, Math.PI * 2);
+    c.fill();
+  }
+  c.fillStyle = 'rgba(52,40,28,0.7)';
+  c.fillRect(0, shore - H * 0.001, W, H * 0.0025);
+  // mirror: nearly as saturated as the shore, broken by gentle horizontal ripples
+  const sy = Math.round(shore);
+  const snap = makeCanvas(W, sy);
+  ctx2d(snap).drawImage(c.canvas as CanvasImageSource, 0, 0, W, sy, 0, 0, W, sy);
+  const strip = Math.max(1, Math.round(H / 500));
+  for (let y = sy; y < H; y += strip) {
+    const d = y - sy;
+    const src = Math.max(0, sy - d - strip);
+    const off = (n.noise(d * 0.02, 1) * 0.7 + n.noise(d * 0.09, 2) * 0.3) * W * 0.004 * (1 + d / H * 4);
+    c.globalAlpha = 0.95;
+    c.drawImage(snap as CanvasImageSource, 0, src, W, strip, off - W * 0.01, y, W * 1.02, strip);
+  }
+  c.globalAlpha = 1;
+  c.fillStyle = vGradient(c, 0, sy, H, [[0, 'rgba(20,40,90,0.12)'], [1, 'rgba(20,50,110,0.3)']]);
+  c.fillRect(0, sy, W, H - sy);
+  // soft vertical smear of the reflection
+  const ref = makeCanvas(W, H - sy);
+  ctx2d(ref).drawImage(c.canvas as CanvasImageSource, 0, sy, W, H - sy, 0, 0, W, H - sy);
+  c.globalAlpha = 0.2;
+  for (let k = 1; k <= 4; k++) c.drawImage(ref as CanvasImageSource, 0, sy + k * H * 0.003);
+  c.globalAlpha = 1;
+  // calm-water sheen lines
+  c.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 260; i++) {
+    const y = shore + Math.pow(rng.next(), 1.4) * (H - shore);
+    c.fillStyle = `rgba(160,200,240,${rng.range(0.03, 0.09)})`;
+    c.fillRect(rng.next() * W, y, W * rng.range(0.03, 0.2), Math.max(1, H * 0.0012));
+  }
+  c.globalCompositeOperation = 'source-over';
+  grain(c, W, H, 0.03, 43);
+  vignette(c, W, H, 0.22);
 }
