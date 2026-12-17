@@ -606,7 +606,8 @@ export function voxelTerrain(
     maxW?: number;
   },
 ): void {
-  const fw = Math.min(o.maxW ?? 1400, Math.round(W / 1.5));
+  // close to output resolution so crests stay crisp at 4K (upscaling showed stair-stepped ridges)
+  const fw = Math.min(o.maxW ?? 3200, Math.round(W / 1.2));
   const fh = Math.round((fw * H) / W);
   const c = makeCanvas(fw, fh);
   const x2 = ctx2d(c);
@@ -634,8 +635,9 @@ export function voxelTerrain(
         if (o.grad) [dx, dz] = o.grad(x, z);
         else {
           const e = 0.02 * Math.max(1, z * 0.05);
-          dx = (o.height(x + e, z) - o.height(x - e, z)) / (2 * e);
-          dz = (o.height(x, z + e) - o.height(x, z - e)) / (2 * e);
+          // forward differences reuse h: half the height evaluations of central ones
+          dx = (o.height(x + e, z) - h) / e;
+          dz = (o.height(x, z + e) - h) / e;
         }
         const nl = Math.hypot(dx, 1, dz);
         const lit = Math.max(0, (-dx * lx + ly - dz * lz) / nl);

@@ -522,28 +522,57 @@ export function lowPoly(c: Ctx, W: number, H: number, rng: Rng): void {
   vignette(c, W, H, 0.25);
 }
 
+/** Natural stone looks: a softly clouded base, a second tone in drifting patches, and veins. */
+const MARBLES: { base: RGB; cloud: RGB; vein: RGB; fine: RGB }[] = [
+  { base: [238, 236, 231], cloud: [214, 212, 210], vein: [96, 98, 106], fine: [150, 150, 156] }, // Carrara
+  { base: [34, 34, 38], cloud: [52, 50, 54], vein: [222, 184, 104], fine: [180, 176, 170] }, // Nero Marquina with gold
+  { base: [26, 84, 66], cloud: [44, 122, 92], vein: [208, 236, 218], fine: [16, 52, 42] }, // verde
+  { base: [236, 214, 206], cloud: [220, 182, 172], vein: [150, 96, 92], fine: [246, 236, 230] }, // rosa
+  { base: [30, 52, 112], cloud: [46, 76, 150], vein: [232, 202, 120], fine: [170, 190, 230] }, // lapis
+  { base: [242, 232, 214], cloud: [226, 206, 172], vein: [176, 132, 82], fine: [204, 186, 160] }, // travertine/cream
+];
+
 export function marbleSwirl(c: Ctx, W: number, H: number, rng: Rng): void {
-  const pal = rng.pick(ART_PALETTES);
+  const m = rng.pick(MARBLES);
   const n = new Noise2D(rng);
-  const gold = rng.chance(0.5);
-  const freq = rng.range(2, 4);
+  const angle = rng.range(-0.9, 0.9);
+  const ca = Math.cos(angle);
+  const sa = Math.sin(angle);
+  const freq = rng.range(0.7, 1.1);
+  const ar = W / H;
   paintField(c, W, H, (u, v) => {
-    const x = u * 1.5;
-    const q1 = n.fbm(x * 2, v * 2, 4);
-    const q2 = n.fbm(x * 2 + 5.2, v * 2 + 1.3, 4);
-    const r = n.fbm(x * 2 + q1 * 3.5, v * 2 + q2 * 3.5, 5);
-    const t = (Math.sin((r * freq + q1) * Math.PI * 2) + 1) / 2;
-    const idx = t * (pal.length - 1);
-    const i = Math.min(pal.length - 2, Math.floor(idx));
-    let col = mix(pal[i], pal[i + 1], idx - i);
-    if (gold) {
-      const vein = Math.pow(1 - Math.abs(Math.sin((r * freq * 2 + q2) * Math.PI)), 30);
-      col = mix(col, [232, 192, 100], vein);
-    }
-    return [col[0], col[1], col[2], 1];
+    const x = u * ar * 2.2;
+    const y = v * 2.2;
+    // domain warp gives the folded, flowing look of real marble
+    const q1 = n.fbm(x, y, 3);
+    const q2 = n.fbm(x + 5.2, y + 1.3, 3);
+    const wx = x + q1 * 1.6;
+    const wy = y + q2 * 1.6;
+    const cloud = n.fbm(wx * 0.8 + 11, wy * 0.8, 4) * 0.5 + 0.5;
+    let col = mix(m.base, m.cloud, Math.min(1, Math.max(0, (cloud - 0.3) * 2.2)));
+    // soft wisps drifting with the stone's grain
+    col = mix(col, m.fine, Math.pow(Math.max(0, n.fbm(wx * 1.6 + 3, wy * 1.6, 3)), 2) * 0.5);
+    // main veins: a few long lines following the warped grain, with varying width
+    const along = (wx * ca + wy * sa) * freq + n.fbm(wx * 0.9, wy * 0.9, 5) * 0.9;
+    const width = 14 + 22 * (n.noise(wx * 0.7 + 9, wy * 0.7) * 0.5 + 0.5);
+    const main = Math.pow(1 - Math.abs(Math.sin(along * Math.PI)), width);
+    // finer secondary veins branching across
+    const fineT = (wx * sa - wy * ca) * freq * 1.7 + n.fbm(wx * 1.5 + 7, wy * 1.5, 4) * 1.5;
+    const fine = Math.pow(1 - Math.abs(Math.sin(fineT * Math.PI)), 45) * 0.5;
+    col = mix(col, m.fine, fine);
+    col = mix(col, m.vein, main * 0.95);
+    // micro mottling
+    const speck = n.noise(x * 40, y * 40) * 6;
+    return [col[0] + speck, col[1] + speck, col[2] + speck, 1];
   }, 1600);
-  grain(c, W, H, 0.04, 41);
-  vignette(c, W, H, 0.2);
+  // a soft polished sheen
+  const g = c.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, 'rgba(255,255,255,0.10)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.08)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  grain(c, W, H, 0.025, 41);
 }
 
 export function bauhaus(c: Ctx, W: number, H: number, rng: Rng): void {

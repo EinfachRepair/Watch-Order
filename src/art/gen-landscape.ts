@@ -132,67 +132,68 @@ export function desertDunes(c: Ctx, W: number, H: number, rng: Rng): void {
 }
 
 export function canyon(c: Ctx, W: number, H: number, rng: Rng): void {
-  const hue = rng.range(8, 24);
-  fillSky(c, W, H, [[0, '#3a6fb8'], [0.6, '#9cc7ec'], [1, '#f7e4c6']], H * 0.45);
-  noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.35, coverage: -0.15, lit: [255, 255, 255], shadow: [175, 190, 215], sy: 12 });
+  const hue = rng.range(10, 22);
+  const evening = rng.chance(0.4);
+  const horizon = rng.range(0.34, 0.42);
+  if (evening) fillSky(c, W, H, [[0, '#2c3f7a'], [0.45, '#b6789a'], [0.8, '#f4a46e'], [1, '#ffd7a0']], H * horizon);
+  else fillSky(c, W, H, [[0, '#2f66b3'], [0.55, '#8fc0ec'], [1, '#f6e2c4']], H * horizon);
+  const sunX = rng.range(0.15, 0.85);
+  if (evening) sun(c, W * sunX, H * horizon * 0.8, W * 0.024, [255, 246, 220], [255, 150, 90]);
+  noiseClouds(c, W, H, rng, { y0: 0.0, y1: horizon * 0.75, coverage: evening ? -0.3 : -0.15, lit: evening ? [255, 214, 190] : [255, 255, 255], shadow: evening ? [150, 110, 150] : [175, 190, 215], sy: 12 });
   const n = new Noise2D(rng);
-  for (let l = 0; l < 5; l++) {
-    const t = l / 4;
-    const base = H * (0.38 + t * 0.15);
-    const rock = hslRgb(hue + rng.range(-5, 5), 55 - t * 10, 58 - t * 22);
-    // mesas: flat tops with steep cliffs
-    const pts: [number, number][] = [[0, H]];
-    let x = -W * 0.05;
-    let y = base - rng.range(0, 0.08) * H;
-    while (x < W * 1.05) {
-      pts.push([x, y]);
-      x += W * rng.range(0.05, 0.18);
-      pts.push([x, y + rng.range(-0.01, 0.01) * H]);
-      const ny = base - rng.range(-0.04, 0.1) * H;
-      x += W * rng.range(0.005, 0.02);
-      pts.push([x, ny]);
-      y = ny;
-    }
-    pts.push([W * 1.1, H]);
-    c.beginPath();
-    pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
-    c.closePath();
-    c.fillStyle = rgba(mix(rock, [180, 200, 230], (1 - t) * 0.45));
-    c.fill();
-    c.save();
-    c.clip();
-    // horizontal strata
-    for (let s = 0; s < 40; s++) {
-      const sy = base - H * 0.12 + s * H * 0.012 * (1 + t);
-      const band = hslRgb(hue + rng.range(-8, 10), 50, rng.range(35, 70) - t * 18);
-      c.fillStyle = rgba(mix(band, [180, 200, 230], (1 - t) * 0.45), 0.35);
-      c.beginPath();
-      c.moveTo(0, sy);
-      for (let k = 0; k <= 40; k++) c.lineTo((k / 40) * W, sy + n.noise(k * 0.3, s + l * 10) * H * 0.006);
-      c.lineTo(W, sy + H * 0.006);
-      c.lineTo(0, sy + H * 0.006);
-      c.fill();
-    }
-    paintField(c, W, H, (u, v) => {
-      const r = n.ridged(u * 14 + l, v * 6, 4);
-      const d = r - n.ridged(u * 14 + l + 0.05, v * 6, 4);
-      return d > 0 ? [255, 225, 190, Math.min(0.25, d * 0.8)] : [40, 10, 0, Math.min(0.3, -d * 0.8)];
-    }, 900, { x: 0, y: base - H * 0.15, w: W, h: H - base + H * 0.15 });
-    c.fillStyle = vGradient(c, 0, base - H * 0.1, H, [[0, 'rgba(255,230,200,0.12)'], [1, 'rgba(40,10,0,0.35)']]);
-    c.fillRect(0, 0, W, H);
-    c.restore();
-  }
-  // river
-  c.beginPath();
-  c.moveTo(W * 0.42, H * 0.7);
-  c.bezierCurveTo(W * 0.55, H * 0.78, W * 0.3, H * 0.88, W * 0.45, H);
-  c.lineTo(W * 0.62, H);
-  c.bezierCurveTo(W * 0.48, H * 0.88, W * 0.62, H * 0.78, W * 0.46, H * 0.7);
-  c.closePath();
-  c.fillStyle = vGradient(c, 0, H * 0.7, H, [[0, '#7fb7c9'], [1, '#2f6f86']]);
-  c.fill();
-  grain(c, W, H, 0.06, 6);
-  vignette(c, W, H, 0.3);
+  const ph = rng.range(0, 6.28);
+  const bend = rng.range(0.12, 0.22);
+  const steps = rng.int(3, 5);
+  const top = 6;
+  const water = -0.9;
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  // the river winds away from the viewer; canyon walls rise in terraces with flat ledges
+  const riverX = (z: number) => Math.sin(z * 0.05 + ph) * z * bend;
+  const height = (x: number, z: number) => {
+    const d = Math.abs(x - riverX(z));
+    const w = 1.1 + z * 0.025;
+    const v = smooth(w, w * 3.5 + n.noise(x * 0.05, z * 0.05) * w, d);
+    let h = v * (top + n.fbm(x * 0.025, z * 0.025, 2) * 3.5) + (v > 0.02 ? n.ridged(x * 0.09, z * 0.09, 2) * 1.1 * v : 0);
+    const st = (h * steps) / top;
+    const f = st - Math.floor(st);
+    h = ((Math.floor(st) + Math.pow(smooth(0, 1, f), 5)) * top) / steps - 1.3;
+    return Math.max(h, water);
+  };
+  const rock = hslRgb(hue, 58, 50);
+  const dark = hslRgb(hue + 8, 45, 22);
+  const sage: RGB = [138, 146, 104];
+  const river: RGB = evening ? [96, 120, 160] : [70, 140, 150];
+  voxelTerrain(c, W, H, {
+    horizon,
+    camH: 10.5,
+    focal: 0.95,
+    zNear: 1,
+    zFar: 170,
+    height,
+    light: [(sunX - 0.5) * -2.2, 0.55, -0.5],
+    color: (x, z, lit, h) => {
+      if (h <= water + 1e-3) {
+        const glint = Math.pow(Math.max(0, n.noise(x * 0.6, z * 0.15)), 3) * 0.6;
+        return mix(river, [235, 245, 250], glint);
+      }
+      // sedimentary strata, gently warped
+      const band = Math.sin(h * 4.4 + n.noise(x * 0.04, z * 0.04) * 0.9);
+      const fineBand = Math.sin(h * 17 + n.noise(x * 0.1, z * 0.1) * 1.5);
+      const base = hslRgb(hue + band * 8, 55 + band * 10, 45 + band * 13 + fineBand * 4);
+      let col = mix(dark, shade(base, 0.08), Math.min(1, lit * 1.3));
+      // ledges facing up catch scrub and light
+      if (lit > 0.82) col = mix(col, sage, Math.min(0.55, (lit - 0.82) * 3 * (0.5 + 0.5 * n.noise(x * 0.4, z * 0.4))));
+      return mix(col, rock, 0.06);
+    },
+    haze: evening ? [230, 160, 150] : [205, 205, 220],
+    hazeDist: 80,
+    maxW: 2200,
+  });
+  grain(c, W, H, 0.045, 6);
+  vignette(c, W, H, 0.28);
 }
 
 export function winterValley(c: Ctx, W: number, H: number, rng: Rng): void {
