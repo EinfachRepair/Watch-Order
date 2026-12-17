@@ -24,15 +24,17 @@ else
     -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Puzzlara CI test" >/dev/null
   REAL=0
 fi
-npx cap build android --androidreleasetype AAB --keystorepath "$KS" --keystorepass "$KEYSTORE_PASS" \
-  --keystorealias "$KEY_ALIAS" --keystorealiaspass "$KEY_PASS" --signing-type jarsigner
+# Gradle builds the unsigned bundle; signing is done here with SHA-256 – `cap build`'s jarsigner
+# call uses SHA-1, which current JDKs (and stores) treat as unsigned.
+(cd android && ./gradlew bundleRelease --no-daemon -q)
+AAB="$(mktemp -d)/puzzlara-release.aab"
+cp android/app/build/outputs/bundle/release/app-release.aab "$AAB"
+jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass "$KEYSTORE_PASS" \
+  -keypass "$KEY_PASS" "$AAB" "$KEY_ALIAS" >/dev/null
 rm -f "$KS"
-DIR=android/app/build/outputs/bundle/release
-AAB=$(ls "$DIR"/*signed*.aab 2>/dev/null | head -1 || true)
-[ -n "$AAB" ] || AAB=$(ls "$DIR"/*.aab | head -1)
 # capture first: `cmd | grep -q` closes the pipe early and pipefail turns that into a failure
 VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
-echo "$VERIFY" | head -3
+grep -m1 "^jar" <<<"$VERIFY" || true
 grep -q 'jar verified' <<<"$VERIFY"
 LISTING=$(unzip -l "$AAB")
 if grep -q 'assets/selftest-' <<<"$LISTING"; then echo 'store build contains the CI self-test' >&2; exit 1; fi
