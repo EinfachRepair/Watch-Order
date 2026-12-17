@@ -8,6 +8,8 @@ import { cachedTableTexture, tableBase } from './tableTextures';
 import { loadTableTexture } from './images';
 import { makeCanvas, ctx2d, type AnyCanvas } from '../art/kit';
 
+/** ms without a scale change after which a zoom gesture counts as finished and the table is repainted sharp */
+const SETTLE_MS = 160;
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
 
@@ -106,6 +108,16 @@ export interface RemoteCursor {
 
 export class TableView {
   readonly canvas: HTMLCanvasElement;
+  /**
+   * Layers, bottom to top: `bg` (table texture, repainted only when the camera moves), `lamp`
+   * (lamp-light vignette as a CSS gradient, composited by the browser), `canvas` (frame, ghost image
+   * and pieces, transparent). Painting the texture and the gradient into one canvas every frame cost
+   * as much as all 1000 pieces on software-rendered GPUs.
+   */
+  private readonly bg: HTMLCanvasElement;
+  private readonly bgCtx: CanvasRenderingContext2D;
+  private bgState = '';
+  private readonly lamp: HTMLDivElement;
   private ctx: CanvasRenderingContext2D;
   model: PuzzleModel;
   atlas: PieceAtlas;
@@ -143,15 +155,25 @@ export class TableView {
     this.model = model;
     this.atlas = atlas;
     this.canvas = document.createElement('canvas');
+    this.lamp = document.createElement('div');
+    this.lamp.className = 'table-lamp';
+    this.lamp.setAttribute('aria-hidden', 'true');
     this.canvas.className = 'table-canvas';
-    const ctx = this.canvas.getContext('2d', { alpha: false });
-    if (!ctx) throw new Error('no 2d context');
+    const ctx = this.canvas.getContext('2d');
+    this.bg = document.createElement('canvas');
+    this.bg.className = 'table-canvas table-bg';
+    this.bg.setAttribute('aria-hidden', 'true');
+    const bgCtx = this.bg.getContext('2d', { alpha: false });
+    if (!ctx || !bgCtx) throw new Error('no 2d context');
     this.ctx = ctx;
+    this.bgCtx = bgCtx;
     this.hitCtx = ctx2d(makeCanvas(1, 1));
     if (opts.interactive) this.bindInput();
   }
 
   mount(parent: HTMLElement): void {
+    parent.appendChild(this.bg);
+    parent.appendChild(this.lamp);
     parent.appendChild(this.canvas);
     this.resize();
     this.resizeObs = new ResizeObserver(() => this.resize());
@@ -165,9 +187,12 @@ export class TableView {
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
+    if (this.settleTimer) clearTimeout(this.settleTimer);
     this.resizeObs?.disconnect();
     this.unbindWindow();
     this.canvas.remove();
+    this.lamp.remove();
+    this.bg.remove();
   }
 
   setTable(id: string): void {
@@ -191,6 +216,12 @@ export class TableView {
     this.canvas.height = Math.round(this.cssH * this.dpr);
     this.canvas.style.width = this.cssW + 'px';
     this.canvas.style.height = this.cssH + 'px';
+    this.bg.width = this.canvas.width;
+    this.bg.height = this.canvas.height;
+    this.bg.style.width = this.canvas.style.width;
+    this.bg.style.height = this.canvas.style.height;
+    this.bgState = '';
+    this.lamp.style.background = `radial-gradient(circle ${Math.round(Math.max(this.cssW, this.cssH) * 0.75)}px at 50% 42%, rgba(255,245,225,0.08), rgba(0,0,0,0.38))`;
     if (!this.interacted) this.fitAll(false);
     this.invalidate();
   }
@@ -324,7 +355,7 @@ export class TableView {
         });
         return null;
       }
-      this.pattern = this.ctx.createPattern(tex as CanvasImageSource, 'repeat');
+      this.pattern = this.bgCtx.createPattern(tex as CanvasImageSource, 'repeat');
     }
     return this.pattern;
   }
@@ -339,7 +370,11 @@ export class TableView {
   private layerDisabled = false;
   private layerState: { sig: number; s: number; ox: number; oy: number; w: number; h: number } | null = null;
   /** diagnostics for tests: full static rebuilds / incremental strip updates */
-  layerStats = { full: 0, shift: 0, reuse: 0 };
+  layerStats = { full: 0, shift: 0, reuse: 0, scaled: 0 };
+  /** zoom gesture tracking: while the scale keeps changing, the cached layer is scaled instead of repainted */
+  private lastLayerS = 0;
+  private lastScaleChange = -1e9;
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private staticSig(groups: Group[], dynamic: Set<number>, mipK: number): number {
     let h = 0x811c9dc5 ^ (mipK * 31 + (this.edgesOnly ? 7 : 0));
@@ -423,7 +458,7 @@ export class TableView {
     }
   }
 
-  private updateStaticLayer(groups: Group[], dynamic: Set<number>, cam: { s: number; x: number; y: number }, mip: MipLevel, mipK: number): AnyCanvas {
+  private updateStaticLayer(groups: Group[], dynamic: Set<number>, cam: { s: number; x: number; y: number }, mip: MipLevel, mipK: number, now: number): AnyCanvas {
     const W = this.canvas.width;
     const H = this.canvas.height;
     if (!this.layer || this.layer.width !== W || this.layer.height !== H) {
@@ -453,6 +488,47 @@ export class TableView {
       for (const g of groups) if (!dynamic.has(g.id)) this.drawGroup(c, g, 0, 0, false, null, cam, mip, cull);
       c.restore();
     };
+    if (cam.s !== this.lastLayerS) {
+      this.lastLayerS = cam.s;
+      this.lastScaleChange = now;
+    }
+    // Zoom gesture in progress (pinch, wheel, animated fit): scale the last sharp layer instead of
+    // repainting every piece each frame; only the strips it does not cover are painted. A sharp
+    // repaint follows once the scale has been still for SETTLE_MS.
+    if (st && st.sig === sig && st.w === W && st.h === H && st.s !== cam.s && now - this.lastScaleChange < SETTLE_MS) {
+      const k = cam.s / st.s;
+      if (k > 0.5 && k < 2) {
+        const back = this.layerBack!;
+        const bc = ctx2d(back);
+        const ex = ox - st.ox * k;
+        const ey = oy - st.oy * k;
+        bc.setTransform(1, 0, 0, 1, 0, 0);
+        bc.clearRect(0, 0, W, H);
+        bc.imageSmoothingEnabled = true;
+        bc.imageSmoothingQuality = 'low';
+        bc.setTransform(k, 0, 0, k, ex, ey);
+        bc.drawImage(this.layer as CanvasImageSource, 0, 0);
+        bc.setTransform(1, 0, 0, 1, 0, 0);
+        if (k < 1) {
+          const x0 = Math.max(0, Math.floor(ex));
+          const y0 = Math.max(0, Math.floor(ey));
+          const x1 = Math.min(W, Math.ceil(ex + W * k));
+          const y1 = Math.min(H, Math.ceil(ey + H * k));
+          if (x0 > 0) paint(back, [0, 0, x0, H]);
+          if (x1 < W) paint(back, [x1, 0, W - x1, H]);
+          if (y0 > 0 && x1 > x0) paint(back, [x0, 0, x1 - x0, y0]);
+          if (y1 < H && x1 > x0) paint(back, [x0, y1, x1 - x0, H - y1]);
+        }
+        // this.layer stays the sharp base the next frame scales from
+        this.layerStats.scaled++;
+        if (this.settleTimer) clearTimeout(this.settleTimer);
+        this.settleTimer = setTimeout(() => {
+          this.settleTimer = null;
+          this.invalidate();
+        }, SETTLE_MS + 20);
+        return back;
+      }
+    }
     if (st && st.sig === sig && st.s === cam.s && st.w === W && st.h === H) {
       const dx = ox - st.ox;
       const dy = oy - st.oy;
@@ -500,19 +576,21 @@ export class TableView {
 
     // table surface (moves with the camera)
     const pat = this.tableRepeatPattern();
-    if (pat) {
-      // texture is 1024px for a 512-unit design tile; never magnify it beyond ~1.6 texel/px
-      const texScale = Math.min(Math.max(0.4, (m.width / 2048) * 1.4) * 0.5, 1.6 / (s * dpr));
-      pat.setTransform(new DOMMatrix([s * dpr * texScale, 0, 0, s * dpr * texScale, camX * dpr, camY * dpr]));
-      ctx.fillStyle = pat;
-    } else ctx.fillStyle = tableBase(this.tableId);
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    // soft lamp light
-    const lg = ctx.createRadialGradient(this.canvas.width * 0.5, this.canvas.height * 0.4, 0, this.canvas.width * 0.5, this.canvas.height * 0.5, Math.max(this.canvas.width, this.canvas.height) * 0.75);
-    lg.addColorStop(0, 'rgba(255,245,225,0.08)');
-    lg.addColorStop(1, 'rgba(0,0,0,0.38)');
-    ctx.fillStyle = lg;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const bgState = `${this.tableId}|${!!pat}|${s}|${camX}|${camY}|${this.bg.width}x${this.bg.height}`;
+    if (bgState !== this.bgState) {
+      // the table moves only with the camera: dragging pieces leaves this layer untouched
+      this.bgState = bgState;
+      const bc = this.bgCtx;
+      bc.setTransform(1, 0, 0, 1, 0, 0);
+      if (pat) {
+        // texture is 1024px for a 512-unit design tile; never magnify it beyond ~1.6 texel/px
+        const texScale = Math.min(Math.max(0.4, (m.width / 2048) * 1.4) * 0.5, 1.6 / (s * dpr));
+        pat.setTransform(new DOMMatrix([s * dpr * texScale, 0, 0, s * dpr * texScale, camX * dpr, camY * dpr]));
+        bc.fillStyle = pat;
+      } else bc.fillStyle = tableBase(this.tableId);
+      bc.fillRect(0, 0, this.bg.width, this.bg.height);
+    }
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
     // board frame
     ctx.setTransform(s * dpr, 0, 0, s * dpr, camX * dpr, camY * dpr);
@@ -571,7 +649,7 @@ export class TableView {
     } else {
       let layer: AnyCanvas;
       try {
-        layer = this.updateStaticLayer(groups, dynamic, cam, mip, mipK);
+        layer = this.updateStaticLayer(groups, dynamic, cam, mip, mipK, now);
       } catch {
         // no memory for the offscreen layer: draw directly from now on
         this.layerDisabled = true;
