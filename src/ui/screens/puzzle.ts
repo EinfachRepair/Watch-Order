@@ -827,6 +827,10 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       onFirstInteraction: () => tutorialEl?.remove(),
     });
     view.mount(host);
+    // On phones/tablets one canvas is as fast or faster than the layered table (CI self-test on
+    // Android emulator and iOS simulator, A-B-B-A); the layers only pay off on software-rendered desktops.
+    const singleLayer = platformName() === 'android' || platformName() === 'ios';
+    if (singleLayer) view.setSingleLayer(true);
     // hook for automated end-to-end tests (harmless in production)
     (window as unknown as { __puzzlaraPuzzle: unknown }).__puzzlaraPuzzle = { model, view, cfg, get ai() { return ai; } };
     view.setTable(cfg.table ?? settings().table);
@@ -857,6 +861,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       root.classList.add('has-duel');
       aiView = new TableView(aiModel, atlas, { interactive: false, reducedMotion: true });
       aiView.mount(duelView);
+      if (singleLayer) aiView.setSingleLayer(true);
       aiView.setTable(cfg.table ?? settings().table);
       aiView.fitAll(false);
       fitTimer = window.setInterval(() => aiView && !destroyed && aiView.fitAll(false), 2500);

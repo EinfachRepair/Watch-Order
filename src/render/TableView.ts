@@ -118,7 +118,7 @@ export class TableView {
   private readonly bgCtx: CanvasRenderingContext2D;
   private bgState = '';
   private readonly lamp: HTMLDivElement;
-  /** draw table, lamp light and pieces into one canvas (previous approach; kept for A/B measurements) */
+  /** draw table, lamp light and pieces into one canvas (default on Android/iOS, see puzzle.ts) */
   private singleLayer = false;
   setSingleLayer(on: boolean): void {
     this.singleLayer = on;
