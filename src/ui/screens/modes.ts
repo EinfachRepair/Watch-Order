@@ -6,7 +6,7 @@ import { dailyConfig, weekendConfig, isWeekend, msUntilWeekend, weekKey } from '
 import { sourceId, type PuzzleConfig, type PuzzleSource } from '../../core/config';
 import { settings, updateSettings } from '../../core/settings';
 import { store, blobPut } from '../../core/storage';
-import { thumbnail, prepareCustomImage } from '../../render/images';
+import { thumbnail, prepareCustomImage, BadImageError } from '../../render/images';
 import { CATEGORIES, MOTIFS, MOTIF_BY_ID, ART_ASPECT, type CategoryId } from '../../art/catalog';
 import { gridFor, timeTargets, FREE_PLAY_COUNTS } from '../../core/levels';
 import { localBoard } from '../../core/leaderboard';
@@ -217,7 +217,10 @@ export function freeScreen(): Screen {
       store.set('customImages', recent.slice(0, 24));
       go({ kind: 'custom', blobKey: key, aspect, name }, aspect);
     } catch (e) {
-      toast(String((e as Error).message ?? e), '⚠️');
+      console.warn('custom image', e);
+      toast(e instanceof BadImageError ? t('free.badImage') : t('free.imageFailed'), '⚠️', 4000);
+    } finally {
+      fileInput.value = ''; // picking the same file again must fire "change" again
     }
   });
 

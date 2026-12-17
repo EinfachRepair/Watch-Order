@@ -271,6 +271,80 @@ await test('Sounds: keine Übersteuerung, ausgewogene Lautstärke-Hierarchie (of
   await p.context().close();
 });
 
+await test('Freies Puzzeln mit eigenem Foto: Hochformat, transparentes PNG, defekte Datei, Galerie nach Neustart', async () => {
+  const p = await newPage('custom', { acceptDownloads: true });
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puzzlara-img-'));
+    const imgs = await p.evaluate(async () => {
+      const mk = async (w, h, transparent) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const x = c.getContext('2d');
+        if (!transparent) {
+          const g = x.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#3a6ea5');
+          g.addColorStop(1, '#f2b45a');
+          x.fillStyle = g;
+          x.fillRect(0, 0, w, h);
+        }
+        x.fillStyle = '#c0392b';
+        x.beginPath();
+        x.arc(w / 2, h / 2, Math.min(w, h) / 3, 0, 7);
+        x.fill();
+        const u = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer());
+        let s = '';
+        for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+        return btoa(s);
+      };
+      return { photo: await mk(900, 1400, false), logo: await mk(600, 600, true) };
+    });
+    fs.writeFileSync(path.join(dir, 'Urlaubsfoto.png'), Buffer.from(imgs.photo, 'base64'));
+    fs.writeFileSync(path.join(dir, 'logo.png'), Buffer.from(imgs.logo, 'base64'));
+    fs.writeFileSync(path.join(dir, 'kaputt.jpg'), 'kein Bild');
+    await p.evaluate(() => localStorage.setItem('puzzlara.ui.freeCount', '12'));
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'free' }));
+    await p.waitForTimeout(300);
+    // unreadable file: friendly German message, stays on the screen
+    await p.setInputFiles('input[type=file]', path.join(dir, 'kaputt.jpg'));
+    await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('kann nicht gelesen')), null, { timeout: 5000 });
+    assert((await p.evaluate(() => window.__puzzlara.app.route.name)) === 'free', 'bleibt nach defekter Datei auf dem Bildschirm');
+    // transparent PNG: the transparent corner must not turn black
+    await p.evaluate(() => (window.__puzzlaraPuzzle = null));
+    await p.setInputFiles('input[type=file]', path.join(dir, 'logo.png'));
+    await puzzleReady(p);
+    const corner = await p.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 4;
+      c.getContext('2d').drawImage(window.__puzzlaraPuzzle.view.atlas.image, 0, 0, 40, 40, 0, 0, 4, 4);
+      return [...c.getContext('2d').getImageData(0, 0, 1, 1).data];
+    });
+    assert(corner[0] > 200 && corner[1] > 200 && corner[2] > 200, `transparente Ecke hell statt schwarz: ${corner}`);
+    // portrait photo: proportions kept, solved, saved, exported, still in the gallery after a reload
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'free' }));
+    await p.evaluate(() => (window.__puzzlaraPuzzle = null));
+    await p.setInputFiles('input[type=file]', path.join(dir, 'Urlaubsfoto.png'));
+    await puzzleReady(p);
+    await closeTutorial(p);
+    const m = await p.evaluate(() => ({ w: window.__puzzlaraPuzzle.model.width, h: window.__puzzlaraPuzzle.model.height, name: window.__puzzlaraPuzzle.cfg.source.name }));
+    assert(Math.abs(m.w / m.h - 900 / 1400) < 0.01 && m.name === 'Urlaubsfoto', `Hochformat erhalten: ${JSON.stringify(m)}`);
+    await p.waitForTimeout(1200);
+    await solveWithMouse(p);
+    await p.waitForSelector('.complete-layer.show', { timeout: 20000 });
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('.complete-side .btn:has-text("exportieren")')]);
+    assert(dl.suggestedFilename().includes('Urlaubsfoto'), 'Export trägt den Bildnamen');
+    await p.reload();
+    await p.waitForSelector('.menu');
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'gallery' }));
+    await p.waitForTimeout(1200);
+    const titles = await p.evaluate(() => [...document.querySelectorAll('.gitem .gmeta')].map((e) => e.textContent));
+    assert(titles.some((x) => x.includes('Urlaubsfoto')), 'eigenes Foto in der Galerie nach Neustart');
+    fs.rmSync(dir, { recursive: true, force: true });
+  } finally {
+    await p.context().close();
+  }
+});
+
 await test('Sortierkästen: Randteile und nach Farben sortieren, Teil wieder herausziehen', async () => {
   const p = await newPage('boxes');
   try {

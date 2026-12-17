@@ -278,10 +278,25 @@ export function canvasFromImage(c: AnyCanvas): AnyCanvas {
 }
 
 /** Downscale a picked photo and store it as JPEG for custom puzzles. */
+export class BadImageError extends Error {}
+
 export async function prepareCustomImage(file: File, maxDim = 4096): Promise<{ blob: Blob; aspect: number }> {
-  const bmp = await createImageBitmap(file);
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(file);
+  } catch {
+    throw new BadImageError(file.name);
+  }
   const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
-  const c = toCanvas(bmp, Math.round(bmp.width * scale), Math.round(bmp.height * scale));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * scale));
+  c.height = Math.max(1, Math.round(bmp.height * scale));
+  const x = c.getContext('2d')!;
+  // JPEG has no transparency: give transparent PNGs/WebPs (logos, stickers) a light backing instead of black
+  x.fillStyle = '#f4f1ea';
+  x.fillRect(0, 0, c.width, c.height);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(bmp, 0, 0, c.width, c.height);
   const aspect = c.width / c.height;
   bmp.close();
   const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), 'image/jpeg', 0.92));
