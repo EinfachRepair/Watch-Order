@@ -473,53 +473,149 @@ export function thunderstorm(c: Ctx, W: number, H: number, rng: Rng): void {
   vignette(c, W, H, 0.4);
 }
 
-function balloon(c: Ctx, x: number, y: number, r: number, cols: RGB[], haze: number, hazeC: RGB): void {
+/**
+ * Hot-air balloon with a rounded envelope sewn from gores: each panel is shaded by how much it
+ * faces the light (`light` -1 = from the left, 1 = from the right), with seams, load tapes,
+ * skirt, ropes and a wicker basket. `flame` adds the burner glow.
+ */
+function balloon(c: Ctx, x: number, y: number, r: number, cols: RGB[], haze: number, hazeC: RGB, light: number, style: number, flame: boolean): void {
   const cs = cols.map((k) => mix(k, hazeC, haze));
-  const path = () => {
-    c.beginPath();
-    c.moveTo(x - r * 0.3, y + r * 1.28);
-    c.bezierCurveTo(x - r * 1.18, y + r * 0.55, x - r * 1.18, y - r * 1.05, x, y - r * 1.06);
-    c.bezierCurveTo(x + r * 1.18, y - r * 1.05, x + r * 1.18, y + r * 0.55, x + r * 0.3, y + r * 1.28);
-    c.closePath();
+  const top = y - r * 1.06;
+  const len = r * 2.34;
+  const width = (v: number) =>
+    v < 0.45 ? r * 1.1 * Math.sqrt(Math.max(0, 1 - ((0.45 - v) / 0.45) ** 2)) : r * (0.28 + 0.82 * Math.pow(Math.cos(((v - 0.45) / 0.55) * Math.PI * 0.5), 1.25));
+  const steps = 28;
+  const gores = 14;
+  const meridian = (phi: number) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= steps; i++) {
+      const v = i / steps;
+      pts.push([x + width(v) * Math.sin(phi), top + v * len]);
+    }
+    return pts;
   };
-  c.save();
-  path();
-  c.clip();
-  const gores = 12;
+  const lx = Math.max(-0.9, Math.min(0.9, light));
   for (let k = 0; k < gores; k++) {
-    const a0 = -Math.PI / 2 + (k / gores) * Math.PI;
-    const a1 = -Math.PI / 2 + ((k + 1) / gores) * Math.PI;
-    c.fillStyle = rgba(cs[k % cs.length]);
-    c.fillRect(x + Math.sin(a0) * r * 1.2, y - r * 1.2, (Math.sin(a1) - Math.sin(a0)) * r * 1.2 + 1, r * 2.6);
+    const p0 = -Math.PI / 2 + (k / gores) * Math.PI;
+    const p1 = -Math.PI / 2 + ((k + 1) / gores) * Math.PI;
+    const m0 = meridian(p0);
+    const m1 = meridian(p1);
+    // lambert on the panel's mid normal, with soft wrap so the dark side keeps colour
+    const pm = (p0 + p1) / 2;
+    const lit = 0.55 + 0.45 * (Math.sin(pm) * lx + Math.cos(pm) * 0.6);
+    // split the gore vertically into pattern cells
+    const cells = style === 2 ? 8 : 1;
+    for (let q = 0; q < cells; q++) {
+      const i0 = Math.round((q / cells) * steps);
+      const i1 = Math.round(((q + 1) / cells) * steps);
+      let col = cs[(k + (style === 2 ? q : 0)) % cs.length];
+      if (style === 1 && k % 2 === 1) col = cs[(k >> 1) % cs.length];
+      const g = c.createLinearGradient(0, top, 0, top + len);
+      g.addColorStop(0, rgba(shade(col, (lit - 0.5) * 0.9 + 0.08)));
+      g.addColorStop(0.7, rgba(shade(col, (lit - 0.5) * 0.9)));
+      g.addColorStop(1, rgba(shade(col, (lit - 0.5) * 0.9 - 0.25)));
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(m0[i0][0], m0[i0][1]);
+      for (let i = i0 + 1; i <= i1; i++) c.lineTo(m0[i][0], m0[i][1]);
+      for (let i = i1; i >= i0; i--) c.lineTo(m1[i][0] + 0.4, m1[i][1]);
+      c.closePath();
+      c.fill();
+    }
   }
-  // horizontal band
-  c.fillStyle = rgba(shade(cs[0], 0.35), 0.85);
-  c.fillRect(x - r * 1.2, y + r * 0.1, r * 2.4, r * 0.16);
-  const g = c.createRadialGradient(x - r * 0.4, y - r * 0.5, r * 0.1, x, y, r * 1.5);
-  g.addColorStop(0, 'rgba(255,255,255,0.35)');
-  g.addColorStop(0.5, 'rgba(255,255,255,0)');
-  g.addColorStop(1, `rgba(0,0,0,${0.45 * (1 - haze)})`);
-  c.fillStyle = g;
-  c.fillRect(x - r * 1.3, y - r * 1.2, r * 2.6, r * 2.6);
-  c.restore();
-  const dark = rgba(mix([60, 40, 25], hazeC, haze));
-  c.strokeStyle = dark;
-  c.lineWidth = Math.max(0.5, r * 0.015);
-  for (const s of [-1, 1]) {
+  // decorative band around the equator
+  if (style !== 2) {
+    const v0 = 0.5;
+    const v1 = 0.58;
     c.beginPath();
-    c.moveTo(x + s * r * 0.28, y + r * 1.27);
-    c.lineTo(x + s * r * 0.14, y + r * 1.52);
+    for (let i = 0; i <= 20; i++) {
+      const phi = -Math.PI / 2 + (i / 20) * Math.PI;
+      c.lineTo(x + width(v0) * Math.sin(phi), top + v0 * len + Math.cos(phi) * r * 0.05);
+    }
+    for (let i = 20; i >= 0; i--) {
+      const phi = -Math.PI / 2 + (i / 20) * Math.PI;
+      c.lineTo(x + width(v1) * Math.sin(phi), top + v1 * len + Math.cos(phi) * r * 0.05);
+    }
+    c.closePath();
+    const bg = c.createLinearGradient(x - r, 0, x + r, 0);
+    const band = shade(cs[cs.length - 1], 0.25);
+    bg.addColorStop(0, rgba(shade(band, -0.3 - lx * 0.2)));
+    bg.addColorStop(0.5 + lx * 0.25, rgba(shade(band, 0.15)));
+    bg.addColorStop(1, rgba(shade(band, -0.3 + lx * 0.2)));
+    c.fillStyle = bg;
+    c.fill();
+  }
+  // seams along the meridians
+  c.strokeStyle = rgba(mix([40, 30, 30], hazeC, haze), 0.25);
+  c.lineWidth = Math.max(0.5, r * 0.008);
+  for (let k = 1; k < gores; k++) {
+    const m = meridian(-Math.PI / 2 + (k / gores) * Math.PI);
+    c.beginPath();
+    m.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
     c.stroke();
   }
-  c.fillStyle = dark;
-  c.fillRect(x - r * 0.15, y + r * 1.5, r * 0.3, r * 0.2);
+  // specular sheen on the lit shoulder
+  const hx = x + lx * r * 0.45;
+  const hy = top + len * 0.26;
+  const sh = c.createRadialGradient(hx, hy, 0, hx, hy, r * 0.7);
+  sh.addColorStop(0, `rgba(255,255,255,${0.32 * (1 - haze)})`);
+  sh.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = sh;
+  c.beginPath();
+  c.arc(hx, hy, r * 0.7, 0, Math.PI * 2);
+  c.save();
+  c.beginPath();
+  const left = meridian(-Math.PI / 2);
+  const right = meridian(Math.PI / 2);
+  left.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
+  for (let i = right.length - 1; i >= 0; i--) c.lineTo(right[i][0], right[i][1]);
+  c.closePath();
+  c.clip();
+  c.fillRect(hx - r, hy - r, r * 2, r * 2);
+  c.restore();
+  // skirt, burner glow, ropes and basket
+  const throat = top + len;
+  const dark = mix([70, 46, 30], hazeC, haze);
+  c.fillStyle = rgba(shade(cs[0], -0.45));
+  c.beginPath();
+  c.moveTo(x - r * 0.28, throat);
+  c.lineTo(x + r * 0.28, throat);
+  c.lineTo(x + r * 0.17, throat + r * 0.16);
+  c.lineTo(x - r * 0.17, throat + r * 0.16);
+  c.closePath();
+  c.fill();
+  if (flame) {
+    glow(c, x, throat + r * 0.12, r * 0.5, [255, 170, 60], 0.7 * (1 - haze));
+    disc(c, x, throat + r * 0.12, r * 0.05, rgba([255, 236, 170], 1 - haze));
+  }
+  c.strokeStyle = rgba(dark, 0.9);
+  c.lineWidth = Math.max(0.5, r * 0.012);
+  for (const s of [-1, -0.35, 0.35, 1]) {
+    c.beginPath();
+    c.moveTo(x + s * r * 0.17, throat + r * 0.16);
+    c.lineTo(x + s * r * 0.12, throat + r * 0.42);
+    c.stroke();
+  }
+  const bx = x - r * 0.14;
+  const by = throat + r * 0.42;
+  const bw = r * 0.28;
+  const bh = r * 0.2;
+  const bg2 = c.createLinearGradient(bx, 0, bx + bw, 0);
+  bg2.addColorStop(0, rgba(shade(dark, 0.1 - lx * 0.15)));
+  bg2.addColorStop(0.5 + lx * 0.3, rgba(shade(dark, 0.45)));
+  bg2.addColorStop(1, rgba(shade(dark, 0.1 + lx * 0.15)));
+  c.fillStyle = bg2;
+  c.fillRect(bx, by, bw, bh);
+  c.fillStyle = rgba(shade(dark, -0.3));
+  c.fillRect(bx - r * 0.01, by, bw + r * 0.02, bh * 0.18);
 }
 
 export function hotAirBalloons(c: Ctx, W: number, H: number, rng: Rng): void {
   const p = SKY_PALETTES[rng.pick([1, 5, 0, 3])];
   const horizon = H * rng.range(0.62, 0.7);
   fillSky(c, W, H, skyStops(p), horizon);
-  sun(c, W * rng.range(0.15, 0.85), horizon - H * rng.range(0.1, 0.3), W * 0.025, p.sun, p.halo);
+  const sunX = rng.range(0.15, 0.85);
+  sun(c, W * sunX, horizon - H * rng.range(0.1, 0.3), W * 0.025, p.sun, p.halo);
   noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.45, coverage: rng.range(-0.3, -0.1), lit: shade(p.halo, 0.5), shadow: mix(p.far, hex(p.sky[2]), 0.5), alpha: 0.75 });
   const hazeC = hex(p.sky[3]);
   const layers = 5;
@@ -542,10 +638,22 @@ export function hotAirBalloons(c: Ctx, W: number, H: number, rng: Rng): void {
     const baseHue = rng.range(0, 360);
     const cols: RGB[] = [hslRgb(baseHue, 80, 55), hslRgb((baseHue + rng.pick([40, 160, 200])) % 360, 75, 60)];
     if (rng.chance(0.5)) cols.push(hslRgb((baseHue + 90) % 360, 70, 85));
-    list.push({ x: rng.range(0.05, 0.95) * W, y: H * rng.range(0.12, 0.62) - r, r, cols });
+    // keep the whole envelope in frame and avoid heavy overlaps between balloons of similar size
+    let bx = 0;
+    let by = 0;
+    for (let tries = 0; tries < 16; tries++) {
+      bx = rng.range(0.06, 0.94) * W;
+      by = Math.max(r * 1.15 + H * 0.02, H * rng.range(0.12, 0.62) - r);
+      if (list.every((o) => Math.hypot(bx - o.x, by - o.y) > (r + o.r) * 1.05 || Math.abs(r - o.r) > H * 0.04)) break;
+    }
+    list.push({ x: bx, y: by, r, cols });
   }
   list.sort((a, b) => a.r - b.r);
-  for (const b of list) balloon(c, b.x, b.y, b.r, b.cols, clamp01(0.55 - (b.r / H) * 5), hazeC);
+  for (const b of list) {
+    // light comes from the sun's side of each balloon
+    const light = (W * sunX - b.x) / (W * 0.4);
+    balloon(c, b.x, b.y, b.r, b.cols, clamp01(0.55 - (b.r / H) * 5), hazeC, light, rng.int(0, 2), rng.chance(0.3));
+  }
   grain(c, W, H, 0.04, 27);
   vignette(c, W, H, 0.2);
 }
