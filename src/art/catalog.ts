@@ -109,6 +109,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'tropical-beach', category: 'ocean', name: { de: 'Traumstrand', en: 'Tropical Beach' } },
   { id: 'ocean-waves', category: 'ocean', name: { de: 'Wellen', en: 'Ocean Waves' } },
   { id: 'sailboats', category: 'ocean', name: { de: 'Segelregatta', en: 'Sailing Regatta' } },
+  { id: 'iceberg', category: 'ocean', name: { de: 'Eisberg', en: 'Iceberg' }, since: '2027-01-01' },
 
   { id: 'mandala', category: 'art', name: { de: 'Mandala', en: 'Mandala' } },
   { id: 'stained-glass', category: 'art', name: { de: 'Buntglas', en: 'Stained Glass' } },

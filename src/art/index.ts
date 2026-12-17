@@ -75,6 +75,7 @@ export const GENERATORS: Record<string, Generator> = {
   'truchet-tiles': X.truchetTiles,
   savanna: M.savanna,
   'tulip-fields': M.tulipFields,
+  iceberg: M.iceberg,
 };
 
 export function hasGenerator(id: string): boolean {

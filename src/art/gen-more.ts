@@ -5,7 +5,7 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, fillSky, sun, hill, rgba, shade, mix, vGradient, glow, grain, vignette, Noise2D, paintField,
-  noiseClouds, leafyTree, disc,
+  noiseClouds, leafyTree, disc, polygon,
 } from './kit';
 
 const frac = (x: number) => x - Math.floor(x);
@@ -370,4 +370,121 @@ export function tulipFields(c: Ctx, W: number, H: number, rng: Rng): void {
   }
   grain(c, W, H, 0.04, 62);
   vignette(c, W, H, 0.22);
+}
+
+// ───────────────────────── Iceberg, above and below the waterline ─────────────────────────
+
+export function iceberg(c: Ctx, W: number, H: number, rng: Rng): void {
+  const sea = H * rng.range(0.4, 0.46);
+  const dusk = rng.chance(0.4);
+  fillSky(c, W, H, dusk
+    ? [[0, '#3c4a86'], [0.5, '#a88ab8'], [0.85, '#f4c0b0'], [1, '#ffe2cc']]
+    : [[0, '#4f86c8'], [0.6, '#a9d0ec'], [1, '#e8f4fa']], sea);
+  noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.26, coverage: -0.3, lit: dusk ? [255, 226, 220] : [255, 255, 255], shadow: dusk ? [150, 130, 170] : [180, 200, 225], alpha: 0.8 });
+  const lightX = -0.6; // light from the upper left
+  const ice = dusk ? [246, 232, 236] as RGB : [244, 250, 255] as RGB;
+  const shadowIce: RGB = dusk ? [150, 150, 196] : [150, 196, 224];
+  // small distant bergs on the horizon
+  for (let i = 0; i < rng.int(2, 4); i++) {
+    const x = W * rng.next();
+    const w = W * rng.range(0.03, 0.07);
+    const h = w * rng.range(0.25, 0.5);
+    c.fillStyle = rgba(mix(ice, [200, 215, 235], 0.4));
+    c.beginPath();
+    c.moveTo(x - w / 2, sea);
+    c.lineTo(x - w * 0.2, sea - h);
+    c.lineTo(x + w * 0.1, sea - h * 0.8);
+    c.lineTo(x + w / 2, sea);
+    c.fill();
+  }
+  // underwater: deepening blue with light shafts from the surface
+  c.fillStyle = vGradient(c, 0, sea, H, [[0, '#3ba6c8'], [0.35, '#16648e'], [1, '#04203c']]);
+  c.fillRect(0, sea, W, H - sea);
+  const cx = W * rng.range(0.38, 0.62);
+  const bw = W * rng.range(0.32, 0.42);
+  // the hidden mass: much bigger than the tip, smooth and bulbous
+  const lobes = 7;
+  const under: [number, number][] = [];
+  for (let i = 0; i <= lobes; i++) {
+    const t = i / lobes;
+    const a = Math.PI * t;
+    const r = rng.range(0.85, 1.15);
+    under.push([cx - Math.cos(a) * bw * 0.75 * r, sea + Math.sin(a) * (H - sea) * rng.range(0.68, 0.85) * r]);
+  }
+  c.save();
+  c.beginPath();
+  c.moveTo(cx - bw * 0.55, sea);
+  for (let i = 0; i < under.length; i++) {
+    const [x, y] = under[i];
+    const [px, py] = under[Math.max(0, i - 1)];
+    c.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+  }
+  c.lineTo(cx + bw * 0.55, sea);
+  c.closePath();
+  c.fillStyle = vGradient(c, 0, sea, H, [[0, 'rgba(190,240,250,0.9)'], [0.4, 'rgba(90,180,210,0.7)'], [1, 'rgba(20,80,120,0.35)']]);
+  c.fill();
+  c.clip();
+  // facets of the submerged ice
+  for (let i = 0; i < 40; i++) {
+    const x = cx + rng.range(-0.8, 0.8) * bw;
+    const y = sea + rng.range(0.02, 0.85) * (H - sea);
+    const r = W * rng.range(0.02, 0.06);
+    const a0 = rng.range(0, Math.PI * 2);
+    const pts: [number, number][] = [0, 1, 2].map((k) => [x + Math.cos(a0 + k * 2.1) * r, y + Math.sin(a0 + k * 2.1) * r]);
+    polygon(c, pts, rgba(rng.chance(0.5) ? [220, 250, 255] : [30, 110, 150], rng.range(0.05, 0.16)));
+  }
+  c.restore();
+  // shafts of light and bubbles
+  c.save();
+  c.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 9; i++) {
+    const x = W * rng.next();
+    const w = W * rng.range(0.02, 0.06);
+    const g = c.createLinearGradient(0, sea, 0, H * 0.95);
+    g.addColorStop(0, 'rgba(200,240,255,0.18)');
+    g.addColorStop(1, 'rgba(200,240,255,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(x, sea);
+    c.lineTo(x + w, sea);
+    c.lineTo(x + w * 2.5 + W * 0.08, H);
+    c.lineTo(x + W * 0.08, H);
+    c.fill();
+  }
+  c.restore();
+  for (let i = 0; i < 70; i++) {
+    const x = cx + rng.range(-1, 1) * bw;
+    const y = sea + rng.range(0.05, 0.9) * (H - sea);
+    const r = W * rng.range(0.001, 0.004);
+    c.strokeStyle = 'rgba(220,250,255,0.5)';
+    c.lineWidth = Math.max(1, r * 0.4);
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.stroke();
+  }
+  // the tip above water: faceted, lit from the upper left
+  const peaks = 8;
+  const top: [number, number][] = [[cx - bw * 0.5, sea]];
+  for (let i = 1; i < peaks; i++) {
+    const t = i / peaks;
+    const prof = Math.sin(Math.PI * t) * rng.range(0.55, 1) + (rng.chance(0.25) ? 0.25 : 0);
+    top.push([cx + (t - 0.5) * bw * rng.range(0.92, 1.02), sea - H * 0.2 * prof]);
+  }
+  top.push([cx + bw * 0.5, sea]);
+  for (let i = 0; i < top.length - 1; i++) {
+    const [x0, y0] = top[i];
+    const [x1, y1] = top[i + 1];
+    const base: [number, number] = [(x0 + x1) / 2 + (rng.next() - 0.5) * bw * 0.05, sea];
+    // facets rising to the right face the light
+    const slope = (y0 - y1) / Math.max(1, x1 - x0);
+    const lit = Math.max(0, Math.min(1, 0.55 + slope * lightX * -0.8));
+    polygon(c, [[x0, y0], [x1, y1], base], rgba(mix(shadowIce, ice, lit)));
+    polygon(c, [[x0, y0], base, [x0 + (base[0] - x0) * 0.5, sea]], rgba(mix(shadowIce, ice, lit * 0.7), 0.6));
+  }
+  // the waterline: a bright seam where the ice meets the sea, and a calm surface
+  c.fillStyle = vGradient(c, 0, sea - H * 0.004, sea + H * 0.012, [[0, 'rgba(255,255,255,0)'], [0.4, 'rgba(255,255,255,0.75)'], [1, 'rgba(255,255,255,0)']]);
+  c.fillRect(0, sea - H * 0.004, W, H * 0.016);
+  glow(c, cx, sea, bw * 0.6, [220, 245, 255], 0.2);
+  grain(c, W, H, 0.035, 63);
+  vignette(c, W, H, 0.3);
 }
