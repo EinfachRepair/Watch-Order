@@ -196,7 +196,7 @@ h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: 0.2px; }
 .gitem { border-radius: 14px; overflow: hidden; background: #1f2230; border: 1px solid var(--line); cursor: pointer; transition: transform 0.15s; }
 .gitem:hover { transform: translateY(-3px); }
 .gitem .gimg { aspect-ratio: 3 / 2; background: #2a2f40 center / cover; }
-.gitem .gmeta { padding: 9px 11px; font-size: 13px; }
+.gitem .gmeta { padding: 9px 11px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .lb-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .lb-table td, .lb-table th { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; }
 .lb-table tr.me td { color: var(--accent); font-weight: 700; }

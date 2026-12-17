@@ -229,7 +229,9 @@ export function freeScreen(): Screen {
     const list = MOTIFS.filter((m) => cat === 'all' || m.category === cat);
     for (const m of list) {
       const seed = hashString('free-' + m.id);
-      const item = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv({ kind: 'motif', motif: m.id, seed }, 360), h('div', { class: 'gmeta' }, L(m.name, 'motif.' + m.id)));
+      // motifs added by a recent update carry a "new" badge for two months
+      const fresh = !!m.since && Date.now() - new Date(m.since + 'T00:00:00').getTime() < 60 * 86400000;
+      const item = h('div', { class: 'gitem', role: 'button', tabindex: '0' }, thumbDiv({ kind: 'motif', motif: m.id, seed }, 360), h('div', { class: 'gmeta' }, L(m.name, 'motif.' + m.id), fresh ? h('span', { class: 'badge' }, t('common.new')) : null));
       item.addEventListener('click', () => go({ kind: 'motif', motif: m.id, seed: Math.random() < 0.5 ? seed : randomSeed() }, ART_ASPECT));
       grid.appendChild(item);
     }
