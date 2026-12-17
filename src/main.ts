@@ -29,3 +29,9 @@ app.go({ name: 'menu' });
 
 // expose a tiny hook for automated end-to-end tests
 (window as unknown as { __puzzlara: unknown }).__puzzlara = { app, levelConfig, platform: { saveImageFile, haptic, platformName }, AudioEngine };
+
+// CI builds for the Android emulator / iOS simulator (VITE_SELFTEST=1) test themselves after boot
+if (import.meta.env.VITE_SELFTEST === '1') {
+  console.info('[puzzlara] boot ok ' + platformName());
+  setTimeout(() => void import('./selftest').then((m) => m.runSelftest()), 1500);
+}

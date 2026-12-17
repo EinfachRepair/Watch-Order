@@ -1,0 +1,193 @@
+# Builds and tests every platform on GitHub's runners:
+#  - web: typecheck, unit tests, browser end-to-end tests
+#  - Steam builds for Windows, macOS and Linux, each started once with the built-in self-test
+#  - Android: debug APK, started in an emulator with the in-app self-test
+#  - iOS: unsigned simulator build, started in an iPhone simulator with the in-app self-test
+# Store builds (signed AAB / IPA, Steam depots) are made from the same steps with signing added,
+# see docs/RELEASE.md.
+name: Build & Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Browser end-to-end tests
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: e2e/out
+          if-no-files-found: ignore
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win nsis dir --x64
+            exe: release/win-unpacked/Puzzlara.exe
+          - os: macos-latest
+            target: --mac dir
+            exe: release/mac-arm64/Puzzlara.app/Contents/MacOS/Puzzlara
+          - os: ubuntu-latest
+            target: --linux dir
+            exe: release/linux-unpacked/puzzlara
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            platforms/desktop/package-lock.json
+      - run: npm ci && npm run build
+      - name: Package (Electron)
+        working-directory: platforms/desktop
+        run: |
+          npm ci
+          npm run prepare-web
+          npx electron-builder ${{ matrix.target }} --publish never
+      - name: Start the packaged game once (self-test)
+        working-directory: platforms/desktop
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a "${{ matrix.exe }}" --no-sandbox --selftest selftest-out
+          else
+            "${{ matrix.exe }}" --selftest selftest-out
+          fi
+          cat selftest-out/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ runner.os }}
+          path: |
+            platforms/desktop/selftest-out
+            platforms/desktop/release/*.exe
+          if-no-files-found: ignore
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            platforms/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci && npm run build
+        env:
+          VITE_SELFTEST: '1'
+      - name: Create the Android project
+        working-directory: platforms/mobile
+        run: |
+          npm ci
+          npx cap add android
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#12141c' --splashBackgroundColor '#12141c' || echo "::warning::icon generation skipped"
+          npx cap sync android
+      - name: Build debug APK
+        working-directory: platforms/mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk-selftest
+          path: platforms/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the app in an Android emulator (self-test)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash tools/ci/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: android-smoke
+          if-no-files-found: ignore
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            platforms/mobile/package-lock.json
+      - run: npm ci && npm run build
+        env:
+          VITE_SELFTEST: '1'
+      - name: Create the iOS project
+        working-directory: platforms/mobile
+        run: |
+          npm ci
+          npx cap add ios
+          npx --yes @capacitor/assets@3 generate --ios --iconBackgroundColor '#12141c' --splashBackgroundColor '#12141c' || echo "::warning::icon generation skipped"
+          npx cap sync ios
+      - name: Build for the iPhone simulator (unsigned)
+        working-directory: platforms/mobile/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Start the app in an iPhone simulator (self-test)
+        run: bash tools/ci/ios-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-smoke
+          path: ios-smoke
+          if-no-files-found: ignore

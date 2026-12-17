@@ -2,9 +2,10 @@
 /** Renders public/icon.svg into the PNG icons the desktop and mobile shells need (uses Playwright). */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadPlaywright } from '../e2e/helpers.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const svg = fs.readFileSync(path.join(root, 'public', 'icon.svg'), 'utf8');
 const targets = [
   ['platforms/desktop/build/icon.png', 1024],

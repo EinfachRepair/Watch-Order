@@ -9,8 +9,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MEDIA = /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|mp3|ogg|wav|flac|m4a|aac|ttf|otf|woff2?|mp4|webm)$/i;
 const ALLOWED = ['CC0-1.0', 'Unlicense', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'LicenseRef-OwnWork', 'LicenseRef-Contract'];
 const BRANDS = ['marvel', 'disney', 'pixar', 'pok[eé]mon', 'nintendo', 'star wars', 'lucasfilm', 'dc comics', 'harry potter', 'warner bros', 'mickey mouse', 'hello kitty', 'lego'];

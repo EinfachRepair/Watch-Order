@@ -8,9 +8,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadPlaywright, solveWithMouse } from './helpers.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(root, 'e2e', 'out');
 const PORT = 8790 + Math.floor(Math.random() * 100);
 const BASE = `http://localhost:${PORT}/`;
@@ -401,7 +402,7 @@ await test('Sortierkästen: Randteile und nach Farben sortieren, Teil wieder her
 });
 
 await test('Barrierefreiheit: axe (WCAG 2.1 AA) auf allen Bildschirmen, Tastaturbedienung', async () => {
-  const axeSrc = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+  const axeSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
   const p = await newPage('a11y');
   try {
     const problems = [];

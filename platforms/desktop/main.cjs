@@ -93,8 +93,14 @@ async function runSelftest() {
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url);
-    const file = path.normalize(path.join(APP_DIR, decodeURIComponent(pathname)));
-    if (!file.startsWith(APP_DIR)) return new Response('forbidden', { status: 403 });
+    let rel;
+    try {
+      rel = decodeURIComponent(pathname);
+    } catch {
+      return new Response('bad request', { status: 400 });
+    }
+    const file = path.normalize(path.join(APP_DIR, rel));
+    if (file !== APP_DIR && !file.startsWith(APP_DIR + path.sep)) return new Response('forbidden', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
   initSteam();
