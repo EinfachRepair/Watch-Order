@@ -11,7 +11,7 @@ import { TableView } from '../../render/TableView';
 import { loadPuzzleImage, exportImage, prefetchPuzzleImage, isPrefetched, thumbnail, loadTableTexture } from '../../render/images';
 import { audio } from '../../audio/audio';
 import { haptic, saveImageFile, steamUnlock, nativeBridge, platformName, isTouchDevice } from '../../platform/platform';
-import { starsFor } from '../../core/levels';
+import { starsFor, HINT_PENALTY, hintCostsTime } from '../../core/levels';
 import { recordCompletion, getProfile, saveProfile, checkAchievements } from '../../core/profile';
 import type { AchievementDef } from '../../core/achievements';
 import { addToGallery } from '../../core/gallery';
@@ -99,7 +99,8 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     btnGhost.classList.toggle('active', view.ghost);
     view.invalidate();
   });
-  const btnHint = toolBtn('💡', t('puzzle.hint'), () => giveHint());
+  const hintPenalty = hintCostsTime(cfg.relaxed, coop) ? HINT_PENALTY : 0;
+  const btnHint = toolBtn('💡', hintPenalty ? t('puzzle.hintCost', { s: hintPenalty }) : t('puzzle.hint'), () => giveHint());
   const btnFit = toolBtn('⤢', t('puzzle.fit'), () => view?.fitAll());
   const btnBoxes = toolBtn('🗃', t('puzzle.boxes'), () => {
     boxesEl.style.display = boxesEl.style.display === 'none' ? '' : 'none';
@@ -358,6 +359,10 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     if (g.box >= 0) model.takeFromBox(g.id, ...model.pieceWorldCenter(pair[1]));
     hints++;
     audio.play('hint');
+    if (hintPenalty) {
+      elapsed += hintPenalty;
+      toast(t('puzzle.hintPenalty', { s: hintPenalty }), '⏱', 1600);
+    }
     view.hint([pair[0], pair[1]]);
     const a = model.pieceWorldCenter(pair[0]);
     const b = model.pieceWorldCenter(pair[1]);

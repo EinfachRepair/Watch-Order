@@ -196,6 +196,14 @@ export function gridFor(count: number, aspect: number): Grid {
 
 export const FREE_PLAY_COUNTS = [12, 24, 48, 96, 150, 216, 300, 500, 750, 1000];
 
+/** Seconds added to the clock per hint wherever time counts (stars, leaderboards, duels, races). */
+export const HINT_PENALTY = 15;
+
+/** Whether hints cost time: everywhere except relaxed mode and co-op (no clock to compete against). */
+export function hintCostsTime(relaxed: boolean, coop: boolean): boolean {
+  return !relaxed && !coop;
+}
+
 export function starsFor(spec: { parTime: number; goldTime: number }, seconds: number, relaxed: boolean, hints: number): number {
   if (relaxed) return hints === 0 ? 3 : hints <= 2 ? 2 : 1;
   if (seconds <= spec.goldTime) return 3;

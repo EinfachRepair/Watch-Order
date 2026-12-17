@@ -118,6 +118,19 @@ await test('Autosave & Weiterspielen', async () => {
   await main.mouse.move(job.sx + 60, job.sy + 40, { steps: 4 });
   await main.mouse.up();
   await main.waitForTimeout(400);
+  // a hint costs 15 s on the clock in a timed level
+  const secs = async () => {
+    const txt = await main.locator('.hud-stat span').first().textContent();
+    const [m, sec] = txt.replace('⏱', '').trim().split(':').map(Number);
+    return m * 60 + sec;
+  };
+  const before = await secs();
+  assert((await main.getAttribute('button[aria-label^="Tipp"]', 'aria-label')).includes('+15 s'), 'hint button does not show its cost');
+  await main.keyboard.press('h');
+  await main.waitForSelector('.toast:has-text("+15 s")');
+  await main.waitForTimeout(300); // next frame updates the clock
+  const after = await secs();
+  assert(after - before >= 15 && after - before <= 17, `hint penalty not applied: ${before} → ${after}`);
   await main.keyboard.press('Escape');
   await main.click('.pause-menu button:has-text("Zum Menü")');
   await main.reload();
@@ -126,6 +139,7 @@ await test('Autosave & Weiterspielen', async () => {
   await puzzleReady(main);
   const moved = await main.evaluate((id) => window.__puzzlaraPuzzle.model.groups.get(id), job.id);
   assert(moved && Math.abs(moved.x - job.x) > 1, 'saved position not restored');
+  assert((await secs()) >= after, 'hint penalty lost after resuming');
   await main.keyboard.press('Escape');
   await main.click('.pause-menu button:has-text("Zum Menü")');
   await main.waitForSelector('.level-grid'); // campaign puzzles return to the level select

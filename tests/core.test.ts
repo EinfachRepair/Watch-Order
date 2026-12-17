@@ -181,3 +181,17 @@ describe('validState', () => {
     expect(validState(rot, 12)).toBe(false);
   });
 });
+
+describe('hint penalty', () => {
+  it('costs time only where the clock counts', async () => {
+    const { hintCostsTime, HINT_PENALTY, starsFor } = await import('../src/core/levels');
+    expect(HINT_PENALTY).toBeGreaterThan(0);
+    expect(hintCostsTime(false, false)).toBe(true);
+    expect(hintCostsTime(true, false)).toBe(false); // relaxed
+    expect(hintCostsTime(false, true)).toBe(false); // co-op
+    // a run that would earn gold loses it once hints push it over the target
+    const spec = { parTime: 300, goldTime: 200 };
+    expect(starsFor(spec, 190, false, 0)).toBe(3);
+    expect(starsFor(spec, 190 + HINT_PENALTY, false, 1)).toBe(2);
+  });
+});
