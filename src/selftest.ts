@@ -1,7 +1,8 @@
 /**
  * Boot self-test for CI on real platform shells (Android emulator, iOS simulator). Only compiled in
  * when the web build is made with VITE_SELFTEST=1; store builds never contain it. It opens a level,
- * waits until the picture is painted and cut and the pieces lie on the table, and prints one line
+ * waits until the picture is painted and cut and the pieces lie on the table, does the same for the
+ * 1000-piece maximum and measures frame times there, and prints one line
  *   [puzzlara] selftest {"ok":true,"steps":[…]}
  * that the CI scripts read from logcat / the simulator console.
  */
@@ -28,7 +29,8 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
     step('menu rendered', !!document.querySelector('.menu .logo'));
     const t0 = performance.now();
     app.go({ name: 'puzzle', config: levelConfig(150, false, true) });
-    const w = window as unknown as { __puzzlaraPuzzle?: { model: { count: number; groups: Map<number, unknown> } } };
+    const w = window as unknown as { __puzzlaraPuzzle?: { model: { count: number; groups: Map<number, unknown> }; view: { panBy(dx: number, dy: number): void; zoomBy(f: number): void } } };
+    const puzzle = () => w.__puzzlaraPuzzle; // a function, so TS does not narrow across awaits
     let ready = false;
     while (!ready && performance.now() - t0 < 90000) {
       await wait(250);
@@ -39,6 +41,38 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
     step('pieces on table', !!model && model.count > 0 && model.groups.size === model.count, model?.count);
     const cv = document.querySelector('.puzzle canvas, canvas') as HTMLCanvasElement | null;
     step('table canvas', !!cv && cv.width > 0 && cv.height > 0, cv ? `${cv.width}x${cv.height}` : null);
+    // the biggest puzzle: 1000 pieces (level 900) – the limit phones must handle
+    const t1 = performance.now();
+    app.go({ name: 'puzzle', config: levelConfig(900, false, true) });
+    w.__puzzlaraPuzzle = undefined;
+    ready = false;
+    while (!ready && performance.now() - t1 < 180000) {
+      await wait(250);
+      const cur = puzzle();
+      ready = !!cur && cur.model.count === 1000 && !document.querySelector('.loading');
+    }
+    step('level 900 loaded (1000 pieces)', ready, `${Math.round(performance.now() - t1)} ms`);
+    // frame time while panning and zooming over the full table
+    const frames: number[] = [];
+    let last = performance.now();
+    await new Promise<void>((res) => {
+      const tick = (now: number) => {
+        frames.push(now - last);
+        last = now;
+        // pan back and forth and breathe the zoom so every frame redraws the whole table
+        puzzle()?.view.panBy(Math.sin(frames.length / 10) * 12, 0);
+        puzzle()?.view.zoomBy(frames.length % 20 < 10 ? 1.01 : 1 / 1.01);
+        if (frames.length < 120) requestAnimationFrame(tick);
+        else res();
+      };
+      requestAnimationFrame(tick);
+    });
+    frames.sort((a, b) => a - b);
+    const p50 = frames[60];
+    const p95 = frames[114];
+    step('frame time 1000 pieces (p50/p95)', p95 < 200, `${p50.toFixed(1)} / ${p95.toFixed(1)} ms`);
+    const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+    if (mem) step('JS heap', true, `${Math.round(mem.usedJSHeapSize / 1048576)} MB`);
     step('no script errors', errors.length === 0, errors.slice(0, 3));
   } catch (e) {
     step('exception', false, String(e));

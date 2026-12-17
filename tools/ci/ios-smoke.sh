@@ -14,7 +14,7 @@ xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b
 xcrun simctl install "$DEV" "$APP"
 xcrun simctl launch --console-pty "$DEV" com.puzzlara.game > "$OUT/console.log" 2>&1 &
-for _ in $(seq 1 90); do
+for _ in $(seq 1 240); do
   if grep -q '\[puzzlara\] selftest' "$OUT/console.log"; then break; fi
   sleep 2
 done

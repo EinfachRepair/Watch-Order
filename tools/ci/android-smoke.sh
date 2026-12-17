@@ -8,7 +8,7 @@ mkdir -p "$OUT"
 adb install -r "$APK"
 adb logcat -c
 adb shell am start -W -n com.puzzlara.game/.MainActivity
-for _ in $(seq 1 90); do
+for _ in $(seq 1 240); do
   if adb logcat -d | grep -q '\[puzzlara\] selftest'; then break; fi
   sleep 2
 done
