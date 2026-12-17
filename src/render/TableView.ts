@@ -66,7 +66,9 @@ function halve(src: CanvasImageSource & { width: number; height: number }): AnyC
   const c = makeCanvas(Math.max(1, Math.ceil(src.width / 2)), Math.max(1, Math.ceil(src.height / 2)));
   const x = ctx2d(c);
   x.imageSmoothingEnabled = true;
-  x.imageSmoothingQuality = 'high';
+  // an exact 2:1 bilinear step samples between source pixels, i.e. a 2×2 box filter – the classic
+  // mipmap filter, and far cheaper than 'high'
+  x.imageSmoothingQuality = 'low';
   x.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
@@ -240,6 +242,15 @@ export class TableView {
     if (animate && !this.opts.reducedMotion) this.camTween = { from: { ...this.cam }, to, t0: performance.now(), dur: 450 };
     else this.cam = to;
     this.invalidate();
+  }
+
+  /**
+   * Builds the atlas mip level the current camera needs. Call it while a loading screen is still
+   * up: otherwise the first frame pays for it and the table visibly stalls.
+   */
+  warmMips(): void {
+    const texelsPerPx = this.atlas.res / (this.cam.s * this.dpr);
+    mipLevel(this.atlas, Math.max(0, Math.min(3, Math.floor(Math.log2(texelsPerPx)))));
   }
 
   fitAll(animate = true): void {

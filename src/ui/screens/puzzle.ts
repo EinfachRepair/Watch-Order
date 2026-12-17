@@ -865,6 +865,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     updateBoxes();
     updateInsets();
     view.fitAll(false);
+    view.warmMips();
     if (!resumed) view.animateScatter();
     window.addEventListener('resize', onResize);
     loading.remove();
