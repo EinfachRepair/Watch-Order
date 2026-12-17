@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, rgba, shade, mix, vGradient, glow, grain, vignette, Noise2D,
-  paintField, noiseClouds, hslRgb, disc, stars, mist, pine, mountainRange, sparkles, lightRays, hex, polygon,
+  paintField, noiseClouds, hslRgb, disc, stars, mist, pine, mountainRange, sparkles, lightRays, hex, polygon, hill,
 } from './kit';
 
 // ---------------- Fantasy ----------------
@@ -176,49 +176,90 @@ function crystal(c: Ctx, x: number, y: number, h: number, w: number, a: number, 
 
 export function crystalCave(c: Ctx, W: number, H: number, rng: Rng): void {
   const hue = rng.pick([190, 260, 300, 160]);
-  fillSky(c, W, H, [[0, rgba(hslRgb(hue, 40, 4))], [0.5, rgba(hslRgb(hue, 45, 12))], [1, rgba(hslRgb(hue, 40, 6))]]);
   const n = new Noise2D(rng);
-  // cave opening glow
-  const ox = W * rng.range(0.4, 0.6);
-  glow(c, ox, H * 0.35, W * 0.4, hslRgb(hue + 30, 70, 60), 0.5);
-  // cave walls via noise mask
+  const ox = rng.range(0.38, 0.62);
+  const oy = rng.range(0.28, 0.38);
+  const floorY = rng.range(0.7, 0.75);
+  // daylight beyond the cave mouth
+  fillSky(c, W, H, [[0, rgba(hslRgb(hue + 10, 50, 55))], [0.5, rgba(hslRgb(hue + 25, 55, 80))], [1, rgba(hslRgb(hue + 30, 45, 62))]]);
+  glow(c, ox * W, oy * H - H * 0.05, W * 0.22, [255, 250, 236], 0.8);
+  // a hazy landscape seen through the mouth
+  for (let l = 0; l < 3; l++) {
+    const base = H * (oy + 0.02 + l * 0.05);
+    hill(c, rng, W, H, base, H * (0.09 - l * 0.02), rgba(hslRgb(hue + 20 - l * 15, 22 + l * 10, 72 - l * 13)));
+  }
+  // rock everywhere except a ragged opening; the rim catches the incoming light
+  const ar = W / H;
   paintField(c, W, H, (u, v) => {
-    const dx = (u - ox / W) * 1.5;
-    const dy = (v - 0.4) * 1.2;
-    const open = 0.42 + n.fbm(u * 4, v * 4, 5) * 0.25 - Math.hypot(dx, dy);
-    if (open > 0) return [0, 0, 0, 0];
-    const t = n.ridged(u * 8, v * 8, 4);
-    const col = mix(hslRgb(hue, 30, 6), hslRgb(hue, 35, 22), t);
-    return [col[0], col[1], col[2], Math.min(1, -open * 12)];
-  }, 1100);
-  // crystal clusters
-  for (let k = 0; k < 9; k++) {
-    const cx = rng.next() * W;
-    const cy = H * rng.range(0.55, 1.05);
-    const col = hslRgb(hue + rng.range(-30, 40), 80, rng.range(50, 70));
+    const dx = (u - ox) * ar;
+    const dy = (v - oy) * 1.25;
+    const r = Math.hypot(dx, dy);
+    const open = 0.2 + n.fbm(u * 3, v * 3, 4) * 0.13 - r;
+    if (open > 0.006) return [0, 0, 0, 0];
+    const t = n.ridged(u * 3.5, v * 3.5, 5);
+    const rim = Math.exp(Math.min(0, open) * 7);
+    let col = mix(hslRgb(hue, 22, 3), hslRgb(hue, 26, 17), Math.pow(t, 1.6));
+    // facets facing the mouth catch light: compare the texture with a sample shifted towards it
+    const lit = t - n.ridged((u + (ox - u) * 0.02) * 3.5, (v + (oy - v) * 0.02) * 3.5, 5);
+    col = shade(col, Math.max(-0.3, Math.min(0.3, lit * 3)));
+    // deeper in the cave, further from the light, the rock fades into darkness
+    col = shade(col, -Math.min(0.75, Math.max(0, r - 0.22) * 1.3));
+    col = mix(col, hslRgb(hue + 25, 40, 62), rim * 0.6 * (0.4 + t * 0.6));
+    // the floor below the mouth is a little lighter and smoother
+    if (v > floorY - 0.04) col = mix(col, hslRgb(hue, 25, 14 + 6 * n.noise(u * 20, v * 6)), Math.min(0.5, (v - floorY + 0.04) * 4));
+    return [col[0], col[1], col[2], Math.min(1, (0.006 - open) / 0.012)];
+  }, 1600);
+  // light falling in and a pool reflecting it on the floor
+  lightRays(c, rng, W, H, ox * W, oy * H, hslRgb(hue + 25, 60, 80), 10, 0.09);
+  const py = floorY * H + H * 0.09;
+  // soft elliptical pool: a radial gradient squashed vertically
+  c.save();
+  c.translate(ox * W, py);
+  c.scale(1, 0.24);
+  const pool = c.createRadialGradient(0, 0, 0, 0, 0, W * 0.3);
+  pool.addColorStop(0, rgba(hslRgb(hue + 25, 55, 76), 0.8));
+  pool.addColorStop(0.55, rgba(hslRgb(hue + 10, 50, 36), 0.5));
+  pool.addColorStop(1, rgba(hslRgb(hue, 40, 8), 0));
+  c.fillStyle = pool;
+  c.beginPath();
+  c.arc(0, 0, W * 0.3, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+  const cluster = (cx: number, cy: number, size: number, lean: number) => {
+    const col = hslRgb(hue + rng.range(-30, 40), 80, rng.range(52, 70));
     c.save();
     c.globalCompositeOperation = 'lighter';
-    glow(c, cx, cy - H * 0.05, W * 0.12, col, 0.35);
+    glow(c, cx, cy - size * 0.4, size * 1.4, col, 0.3);
     c.restore();
-    const count = rng.int(4, 8);
+    const count = rng.int(5, 9);
     for (let i = 0; i < count; i++) {
-      crystal(c, cx + rng.range(-0.04, 0.04) * W, cy, H * rng.range(0.08, 0.3), W * rng.range(0.012, 0.03), rng.range(-0.6, 0.6), shade(col, rng.range(-0.2, 0.2)));
+      const off = rng.range(-0.35, 0.35) * size;
+      crystal(c, cx + off * Math.cos(lean), cy + off * Math.sin(lean), size * rng.range(0.45, 1.1), size * rng.range(0.1, 0.2), lean + rng.range(-0.5, 0.5), shade(col, rng.range(-0.2, 0.2)));
     }
+  };
+  // clusters on the floor, growing larger towards the viewer
+  for (let k = 0; k < 7; k++) {
+    const v = rng.range(0, 1);
+    const cy = H * (floorY + 0.02 + v * 0.26);
+    let cx = rng.next() * W;
+    if (Math.abs(cx / W - ox) < 0.12 && v < 0.5) cx += W * 0.25 * (cx / W < ox ? -1 : 1); // keep the pool visible
+    cluster(cx, cy, H * (0.1 + v * 0.22), 0);
   }
-  // ceiling crystals hanging down
-  for (let k = 0; k < 6; k++) {
+  // clusters on the side walls, leaning inwards
+  for (let k = 0; k < 4; k++) {
+    const left = k % 2 === 0;
+    cluster(left ? W * rng.range(0, 0.1) : W * rng.range(0.9, 1), H * rng.range(0.25, 0.65), H * rng.range(0.1, 0.18), left ? rng.range(0.7, 1.2) : -rng.range(0.7, 1.2));
+  }
+  // crystals hanging from the ceiling
+  for (let k = 0; k < 7; k++) {
     const col = hslRgb(hue + rng.range(-20, 30), 80, 60);
-    crystal(c, rng.next() * W, H * rng.range(-0.02, 0.08), H * rng.range(0.06, 0.16), W * 0.015, Math.PI + rng.range(-0.4, 0.4), col);
+    let x = rng.next();
+    if (Math.abs(x - ox) < 0.15) x = x < ox ? x - 0.15 : x + 0.15;
+    crystal(c, x * W, -H * 0.01, H * rng.range(0.07, 0.17), W * rng.range(0.012, 0.022), Math.PI + rng.range(-0.3, 0.3), col);
   }
-  // reflective pool
-  const py = H * 0.82;
-  c.fillStyle = vGradient(c, 0, py, H, [[0, rgba(hslRgb(hue, 60, 30), 0.6)], [1, rgba(hslRgb(hue, 60, 8), 0.9)]]);
-  c.beginPath();
-  c.ellipse(W / 2, py + H * 0.1, W * 0.35, H * 0.08, 0, 0, Math.PI * 2);
-  c.fill();
-  sparkles(c, rng, W, H, 160, hslRgb(hue + 20, 90, 75), 0.3, 1.2);
-  grain(c, W, H, 0.05, 28);
-  vignette(c, W, H, 0.45);
+  sparkles(c, rng, W, H, 140, [255, 250, 230], 0.3, 1.1, { x0: ox - 0.2, y0: oy - 0.1, x1: ox + 0.2, y1: floorY + 0.1 });
+  grain(c, W, H, 0.045, 28);
+  vignette(c, W, H, 0.4);
 }
 
 export function glowForest(c: Ctx, W: number, H: number, rng: Rng): void {

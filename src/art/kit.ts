@@ -441,13 +441,18 @@ export function reflect(ctx: Ctx, W: number, H: number, horizon: number, tint: R
   ctx2d(snap).drawImage(canvas as CanvasImageSource, 0, 0, W, horizon, 0, 0, W, horizon);
   const strip = Math.max(1, Math.round(H / 600));
   const s = W / 1000;
+  // strips are drawn a little wider than the picture so the ripple offset never opens a gap at
+  // the left or right edge
+  const pad = 8 * s * ripple + 1;
+  const span = Math.max(1, horizon - strip);
   for (let y = horizon; y < H; y += strip) {
     const d = y - horizon;
-    const srcY = horizon - d - strip;
-    if (srcY < 0) break;
+    // water deeper than the sky is tall bounces back into the picture instead of stopping
+    let srcY = horizon - d - strip;
+    if (srcY < 0) srcY = Math.min(span, -srcY) % span;
     const off = Math.sin(d * 0.08 / s + Math.sin(d * 0.013 / s) * 3) * (1 + d / (H - horizon) * 6) * s * ripple;
     ctx.globalAlpha = 0.85 - (d / (H - horizon)) * 0.35;
-    ctx.drawImage(snap as CanvasImageSource, 0, srcY, W, strip, off, y, W, strip);
+    ctx.drawImage(snap as CanvasImageSource, 0, srcY, W, strip, off - pad, y, W + 2 * pad, strip);
   }
   ctx.globalAlpha = 1;
   ctx.fillStyle = vGradient(ctx, 0, horizon, H, [
