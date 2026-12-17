@@ -51,7 +51,7 @@ export const GENERATORS: Record<string, Generator> = {
   'planet-sunrise': F.planetSunrise,
   'coral-reef': O.coralReef,
   lighthouse: O.lighthouse,
-  'tropical-beach': O.tropicalBeach,
+  'tropical-beach': REF.aerialBeach,
   'ocean-waves': O.oceanWaves,
   mandala: O.mandala,
   'stained-glass': O.stainedGlass,

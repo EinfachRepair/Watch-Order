@@ -1780,3 +1780,203 @@ export function sunsetSea(c: Ctx, W: number, H: number, rng: Rng): void {
   grain(c, W, H, 0.03, 59);
   vignette(c, W, H, 0.28);
 }
+
+// ------------------------------------------------------------------ aerial beach
+
+/** A coconut palm seen from straight above: a star of pinnate fronds. */
+function palmTop(c: Ctx, rng: Rng, x: number, y: number, R: number, hue: number, lx: number, ly: number): void {
+  const fronds = rng.int(9, 13);
+  const a0 = rng.next() * Math.PI * 2;
+  const lv = rng.range(-6, 6);
+  const base = hslRgb(hue, 62, 22 + lv);
+  const midC = hslRgb(hue + 4, 58, 32 + lv);
+  const lite = hslRgb(hue + 10, 62, 50 + lv);
+  c.lineCap = 'round';
+  for (let f = 0; f < fronds; f++) {
+    const a = a0 + (f / fronds) * Math.PI * 2 + rng.range(-0.18, 0.18);
+    const L = R * rng.range(0.8, 1.1);
+    const bend = rng.range(-0.25, 0.25);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    // fronds facing the light are brighter
+    const facing = Math.max(0, -(ca * lx + sa * ly));
+    const col = mix(midC, lite, facing * 0.8 + rng.range(-0.1, 0.1));
+    const pt = (t: number): [number, number, number] => {
+      const ang = a + bend * t * t;
+      const d = L * t;
+      return [x + Math.cos(ang) * d, y + Math.sin(ang) * d, ang];
+    };
+    const leaf = new Path2D();
+    const dark = new Path2D();
+    for (let k = 2; k <= 26; k++) {
+      const t = k / 26;
+      const [px, py, ang] = pt(t);
+      const ll = L * 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.05)), 0.7) * (1 - t * 0.35);
+      for (const side of [-1, 1]) {
+        const la = ang + side * 1.05 + rng.range(-0.1, 0.1);
+        const tx = px + Math.cos(la) * ll + Math.cos(ang) * ll * 0.35;
+        const ty = py + Math.sin(la) * ll + Math.sin(ang) * ll * 0.35;
+        (side * (ca * ly - sa * lx) > 0 ? dark : leaf).moveTo(px, py);
+        (side * (ca * ly - sa * lx) > 0 ? dark : leaf).lineTo(tx, ty);
+      }
+    }
+    c.lineWidth = Math.max(1, R * 0.02);
+    c.strokeStyle = rgba(shade(col, -0.22));
+    c.stroke(dark);
+    c.strokeStyle = rgba(col);
+    c.stroke(leaf);
+    // midrib
+    c.strokeStyle = rgba(mix(col, [230, 230, 160], 0.3));
+    c.lineWidth = Math.max(1, R * 0.018);
+    c.beginPath();
+    c.moveTo(x, y);
+    for (let k = 1; k <= 8; k++) {
+      const [px, py] = pt(k / 8);
+      c.lineTo(px, py);
+    }
+    c.stroke();
+  }
+  // crown heart
+  c.fillStyle = rgba(base);
+  c.beginPath();
+  c.arc(x, y, R * 0.1, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = rgba(mix(lite, [200, 190, 90], 0.4), 0.8);
+  c.beginPath();
+  c.arc(x - lx * R * 0.03, y - ly * R * 0.03, R * 0.05, 0, Math.PI * 2);
+  c.fill();
+}
+
+/** A broadleaf tree crown from above: a cushion of lit leaf clusters. */
+function leafCrown(c: Ctx, rng: Rng, x: number, y: number, R: number, hue: number, lx: number, ly: number): void {
+  const bg = c.createRadialGradient(x, y, R * 0.3, x, y, R * 1.05);
+  bg.addColorStop(0, rgba(hslRgb(hue, 60, 20)));
+  bg.addColorStop(0.85, rgba(hslRgb(hue, 60, 17)));
+  bg.addColorStop(1, rgba(hslRgb(hue, 60, 15), 0));
+  c.fillStyle = bg;
+  c.beginPath();
+  c.arc(x, y, R * 1.05, 0, Math.PI * 2);
+  c.fill();
+  for (let k = 0; k < 90; k++) {
+    const a = rng.next() * Math.PI * 2;
+    const d = Math.sqrt(rng.next()) * R;
+    const px = x + Math.cos(a) * d;
+    const py = y + Math.sin(a) * d;
+    const r = R * rng.range(0.16, 0.3) * (1 - (d / R) * 0.4);
+    const lit = Math.max(0, -((px - x) * lx + (py - y) * ly) / R) * 0.5 + (1 - d / R) * 0.4;
+    const g = c.createRadialGradient(px - lx * r * 0.4, py - ly * r * 0.4, r * 0.1, px, py, r);
+    g.addColorStop(0, rgba(hslRgb(hue + 8, 58, 32 + lit * 22)));
+    g.addColorStop(0.7, rgba(hslRgb(hue + 4, 60, 24 + lit * 12)));
+    g.addColorStop(1, rgba(hslRgb(hue, 62, 20 + lit * 6), 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(px, py, r, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+/** Drone view of a white beach between a turquoise lagoon with dark reef heads and a palm forest. */
+export function aerialBeach(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const flip = rng.chance(0.5);
+  if (flip) {
+    c.save();
+    c.translate(W, 0);
+    c.scale(-1, 1);
+  }
+  const S = Math.min(W, H);
+  const shore = (v: number) => W * (0.47 + 0.025 * n.noise(v * 1.6, 3) + 0.03 * (v - 0.5));
+  const jungle = (v: number) => shore(v) + W * (0.1 + 0.035 * (n.fbm(v * 3.5, 7, 3) + 0.4));
+  paintField(c, W, H, (u, v) => {
+    const x = u * W;
+    const xs = shore(v);
+    const xj = jungle(v);
+    if (x < xs) {
+      // lagoon
+      const dist = (xs - x) / W;
+      const reef = n.fbm(u * 5 * (W / H), v * 5, 5);
+      const reef2 = n.fbm(u * 14 * (W / H) + 9, v * 14, 3);
+      let col = mix([170, 240, 228], [64, 214, 214], smooth(0.0, 0.14, dist));
+      col = mix(col, [24, 180, 200], smooth(0.12, 0.45, dist) * 0.8);
+      const rd = smooth(0.06, 0.22, dist) * smooth(0.08, 0.2, reef + reef2 * 0.4 + 0.02) * (0.75 + 0.25 * reef2);
+      col = mix(col, [20, 92, 120], rd * 0.85);
+      col = mix(col, [10, 60, 90], rd * smooth(0.2, 0.5, reef) * 0.6);
+      // sandy ripples and speckles in the shallows
+      const rip = Math.sin((dist * 260 + n.noise(u * 30, v * 30) * 2.2)) * 0.5 + 0.5;
+      col = mix(col, [215, 250, 240], smooth(0.08, 0.0, dist) * (0.15 + rip * 0.2));
+      const speck = n.noise(u * 140, v * 140);
+      if (dist < 0.1 && dist > 0.02 && speck > 0.45) col = mix(col, [70, 160, 170], (speck - 0.45) * 0.9);
+      // lapping edge: a fine bright line and darker wet sand
+      if (dist < 0.004) col = mix(col, [250, 255, 252], 0.6);
+      return [col[0], col[1], col[2], 1];
+    }
+    if (x < xj) {
+      const t = (x - xs) / (xj - xs);
+      let col = mix([226, 224, 214], [250, 249, 244], smooth(0, 0.25, t));
+      col = mix(col, [236, 232, 220], n.fbm(u * 60, v * 60, 2) * 0.4 + 0.1);
+      // faint wind ripples
+      col = shade(col, Math.sin(v * 900 + n.noise(u * 40, v * 8) * 6) * 0.015);
+      return [col[0], col[1], col[2], 1];
+    }
+    // forest floor
+    const g = n.fbm(u * 20, v * 20, 3);
+    const col = mix([28, 52, 26], [52, 74, 34], g * 0.5 + 0.5);
+    return [col[0], col[1], col[2], 1];
+  }, 1600);
+  // a little outrigger boat moored in the shallows
+  {
+    const by = H * rng.range(0.05, 0.3);
+    const bx = shore(by / H) - W * rng.range(0.04, 0.07);
+    const bl = S * 0.06;
+    c.save();
+    c.translate(bx, by);
+    c.rotate(Math.PI / 2 + rng.range(-0.2, 0.2));
+    c.fillStyle = 'rgba(20,70,80,0.35)';
+    c.beginPath();
+    c.ellipse(S * 0.004, S * 0.006, bl * 0.5, bl * 0.08, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#6d4a32';
+    c.beginPath();
+    c.ellipse(0, 0, bl * 0.5, bl * 0.07, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#c9b089';
+    c.fillRect(-bl * 0.35, -bl * 0.03, bl * 0.7, bl * 0.06);
+    c.strokeStyle = '#4a3424';
+    c.lineWidth = Math.max(1, S * 0.002);
+    c.beginPath();
+    c.moveTo(-bl * 0.1, 0); c.lineTo(-bl * 0.1, bl * 0.25);
+    c.moveTo(bl * 0.15, 0); c.lineTo(bl * 0.15, bl * 0.25);
+    c.moveTo(-bl * 0.25, bl * 0.25); c.lineTo(bl * 0.3, bl * 0.25);
+    c.stroke();
+    c.restore();
+  }
+  // trees: palms dominate, broadleaf clumps in between
+  const lx = 0.6, ly = 0.8; // light from upper-left: shadows fall down-right
+  const R = S * 0.07;
+  type Tree = { x: number; y: number; r: number; palm: boolean; hue: number };
+  const trees: Tree[] = [];
+  const clumps: { x: number; y: number }[] = [];
+  for (let k = 0; k < 5; k++) clumps.push({ x: rng.range(0.6, 1), y: rng.next() });
+  for (let y = -R; y < H + R; y += R * 0.62) {
+    for (let x = jungle(Math.max(0, Math.min(1, y / H))) - R * 0.3; x < W + R; x += R * 0.62) {
+      const px = x + rng.range(-0.3, 0.3) * R;
+      const py = y + rng.range(-0.3, 0.3) * R;
+      const near = clumps.some((q) => Math.hypot(px / W - q.x, (py / H - q.y) * (H / W)) < 0.06);
+      trees.push({ x: px, y: py, r: R * rng.range(0.75, 1.15), palm: !near || rng.chance(0.25), hue: rng.range(78, 112) });
+    }
+  }
+  // shadows first, so crowns overlap them
+  for (const t of trees) {
+    const g = c.createRadialGradient(t.x + lx * t.r * 0.35, t.y + ly * t.r * 0.35, 0, t.x + lx * t.r * 0.35, t.y + ly * t.r * 0.35, t.r);
+    g.addColorStop(0, 'rgba(10,30,10,0.55)');
+    g.addColorStop(1, 'rgba(10,30,10,0)');
+    c.fillStyle = g;
+    c.fillRect(t.x - t.r * 1.5, t.y - t.r * 1.5, t.r * 3.5, t.r * 3.5);
+  }
+  for (const t of trees.sort(() => rng.next() - 0.5)) {
+    if (t.palm) palmTop(c, rng, t.x, t.y, t.r, t.hue, lx, ly);
+    else leafCrown(c, rng, t.x, t.y, t.r * 0.75, t.hue + 10, lx, ly);
+  }
+  if (flip) c.restore();
+  grain(c, W, H, 0.03, 61);
+  vignette(c, W, H, 0.15);
+}
