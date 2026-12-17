@@ -30,10 +30,14 @@ rm -f "$KS"
 DIR=android/app/build/outputs/bundle/release
 AAB=$(ls "$DIR"/*signed*.aab 2>/dev/null | head -1 || true)
 [ -n "$AAB" ] || AAB=$(ls "$DIR"/*.aab | head -1)
-jarsigner -verify "$AAB" | tail -1
-jarsigner -verify "$AAB" | grep -q 'jar verified'
-if unzip -l "$AAB" | grep -q 'assets/selftest-'; then echo 'store build contains the CI self-test' >&2; exit 1; fi
-unzip -p "$AAB" base/manifest/AndroidManifest.xml >/dev/null
+# capture first: `cmd | grep -q` closes the pipe early and pipefail turns that into a failure
+VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
+echo "$VERIFY" | head -3
+grep -q 'jar verified' <<<"$VERIFY"
+LISTING=$(unzip -l "$AAB")
+if grep -q 'assets/selftest-' <<<"$LISTING"; then echo 'store build contains the CI self-test' >&2; exit 1; fi
+grep -q 'base/manifest/AndroidManifest.xml' <<<"$LISTING"
+grep -q 'public/index.html' <<<"$LISTING"
 ls -la "$AAB"
 if [ "$REAL" = 1 ]; then cp "$AAB" "$OUT/puzzlara-$(node -p "require('$ROOT/package.json').version")-$BUILD.aab"; fi
 echo "Android release build OK (signed with $([ "$REAL" = 1 ] && echo 'your upload key' || echo 'a throwaway test key'))"

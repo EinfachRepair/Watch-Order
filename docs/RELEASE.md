@@ -119,3 +119,17 @@ Falls umbenannt werden muss: `git grep -n Puzzlara` listet alle Stellen (Titel i
 
 Alle Spielstände liegen lokal auf dem Gerät. Eigene Fotos verlassen das Gerät nie (IndexedDB).
 Online-Funktionen übertragen nur Spielername, Zeit und Raum-Nachrichten an den selbst betriebenen Server.
+
+Eine fertige Datenschutzerklärung (DE/EN) liegt in `docs/PRIVACY.md` – Kontaktdaten und Server-Adresse
+eintragen und öffentlich hosten (Play Console und App Store Connect verlangen die URL).
+Angaben für die Store-Formulare:
+
+- **Play Console › Datensicherheit:** Ohne Online-Server: „Es werden keine Daten erhoben oder geteilt“.
+  Mit Online-Bestenlisten: *Personenbezogene Daten › Sonstige Informationen* (Spielername) und
+  *App-Aktivität › Sonstige Aktionen* (Lösungszeiten) – erhoben, nicht geteilt, Zweck: App-Funktionalität,
+  Löschung auf Anfrage möglich; „bei der Übertragung verschlüsselt“ nur angeben, wenn der Server über
+  `wss://`/`https://` läuft (empfohlen).
+- **App Store › App-Datenschutz:** „Daten nicht mit dir verknüpft“: *Nutzerinhalte* (Spielername) und
+  *Gameplay-Inhalte* (Zeiten), kein Tracking.
+- **Steam:** keine Angaben nötig; Altersfreigabe-Fragebogen: keine Nutzerkommunikation außer Spielernamen
+  (kein Chat).

@@ -6,14 +6,16 @@ set -euo pipefail
 BUILD=${1:-1}
 npm run build
 cd platforms/mobile
+# the simulator build's derived data (ios/App/build) makes `pod install`'s clean step fail
+rm -rf ios/App/build
 npx cap sync ios
 node ../../tools/set-mobile-version.mjs "$BUILD"
 cd ios/App
 xcodebuild archive -workspace App.xcworkspace -scheme App -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath build/Puzzlara.xcarchive \
+  -destination 'generic/platform=iOS' -archivePath archive/Puzzlara.xcarchive \
   CODE_SIGNING_ALLOWED=NO | tail -20
-APP=build/Puzzlara.xcarchive/Products/Applications/App.app
+APP=archive/Puzzlara.xcarchive/Products/Applications/App.app
 test -d "$APP"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' -c 'Print :NSPhotoLibraryAddUsageDescription' "$APP/Info.plist"
-if ls "$APP/public/assets" | grep -q '^selftest-'; then echo 'store build contains the CI self-test' >&2; exit 1; fi
+if compgen -G "$APP/public/assets/selftest-*" >/dev/null; then echo 'store build contains the CI self-test' >&2; exit 1; fi
 echo "iOS release archive OK"
