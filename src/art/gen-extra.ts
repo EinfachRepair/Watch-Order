@@ -239,13 +239,18 @@ export function waterfall(c: Ctx, W: number, H: number, rng: Rng): void {
     polygon(c, pts, rgba(rock));
     c.clip();
     paintField(c, W, H, (u, v) => {
-      const r = n.fbm(u * 14 + 3, v * 10, 5);
-      const cracks = Math.abs(n.noise(u * 30, v * 8)) < 0.05 ? -0.3 : 0;
+      const r = n.fbm(u * 14 + 3, v * 10, 6);
+      // horizontal rock layers, gently bent
+      const strata = n.ridged(u * 4, v * 22 + n.noise(u * 3, v * 3) * 1.5, 3);
+      // soft-edged cracks (a hard threshold showed stair-stepped lines at 4K)
+      // mostly vertical joints, broken up so they do not run on forever
+      const joint = 1 - smooth(0, 0.035, Math.abs(n.noise(u * 46 + n.noise(u * 8, v * 8) * 0.6, v * 3.5)));
+      const cracks = -0.4 * joint * smooth(0, 0.25, n.noise(u * 9 + 40, v * 7));
       const m = smooth(0.0, 0.3, n.fbm(u * 6 + 11, v * 6, 4) + 0.15);
-      let col = shade(rock, r * 0.6 + cracks);
-      col = mix(col, shade(mossC, r * 0.4), m * 0.8);
+      let col = shade(rock, r * 0.5 + (strata - 0.5) * 0.35 + cracks);
+      col = mix(col, shade(mossC, r * 0.4 + (strata - 0.5) * 0.2), m * 0.8);
       return [col[0], col[1], col[2], 1];
-    }, 800, { x: left ? 0 : cx, y: fallTop - H * 0.06, w: left ? cx : W - cx, h: horizon - fallTop + H * 0.1 });
+    }, 1100, { x: left ? 0 : cx, y: fallTop - H * 0.06, w: left ? cx : W - cx, h: horizon - fallTop + H * 0.1 });
     c.restore();
     // foliage hanging over the cliff top
     for (let i = 0; i < 26; i++) {
