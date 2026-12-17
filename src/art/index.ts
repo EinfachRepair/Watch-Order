@@ -11,6 +11,7 @@ import * as C from './gen-cities';
 import * as F from './gen-fantasy-space';
 import * as O from './gen-ocean-art';
 import * as X from './gen-extra';
+import * as M from './gen-more';
 
 export type Generator = (c: Ctx, W: number, H: number, rng: Rng) => void;
 
@@ -72,6 +73,8 @@ export const GENERATORS: Record<string, Generator> = {
   'alien-world': X.alienWorld,
   sailboats: X.sailboats,
   'truchet-tiles': X.truchetTiles,
+  savanna: M.savanna,
+  'tulip-fields': M.tulipFields,
 };
 
 export function hasGenerator(id: string): boolean {

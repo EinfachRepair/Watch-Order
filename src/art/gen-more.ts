@@ -1,0 +1,373 @@
+/**
+ * Motifs added after the first release (all procedurally generated, original artwork).
+ * Register them in catalog.ts with a `since` date so existing levels keep their pictures.
+ */
+import { Rng } from '../core/rng';
+import {
+  type Ctx, type RGB, fillSky, sun, hill, rgba, shade, mix, vGradient, glow, grain, vignette, Noise2D, paintField,
+  noiseClouds, leafyTree, disc,
+} from './kit';
+
+const frac = (x: number) => x - Math.floor(x);
+
+// ───────────────────────── Savanna at sunset ─────────────────────────
+
+/** Flat-topped acacia: a forked trunk under a wide, layered umbrella canopy. */
+function acacia(c: Ctx, rng: Rng, x: number, baseY: number, h: number, col: string): void {
+  c.fillStyle = col;
+  c.strokeStyle = col;
+  c.lineCap = 'round';
+  const crownY = baseY - h;
+  const forks = rng.int(2, 4);
+  c.lineWidth = h * 0.05;
+  c.beginPath();
+  c.moveTo(x, baseY);
+  c.lineTo(x + h * rng.range(-0.05, 0.05), baseY - h * 0.45);
+  c.stroke();
+  for (let i = 0; i < forks; i++) {
+    const tx = x + (i / (forks - 1 || 1) - 0.5) * h * 1.1 + rng.range(-0.08, 0.08) * h;
+    c.lineWidth = h * 0.025;
+    c.beginPath();
+    c.moveTo(x, baseY - h * 0.42);
+    c.quadraticCurveTo(x + (tx - x) * 0.3, baseY - h * 0.75, tx, crownY + h * 0.08);
+    c.stroke();
+  }
+  // the canopy: overlapping flat ellipses with a ragged edge
+  const cw = h * rng.range(0.85, 1.15);
+  for (let i = 0; i < 26; i++) {
+    const u = rng.range(-1, 1);
+    const ex = x + u * cw * 0.8;
+    const ey = crownY + rng.range(-0.06, 0.08) * h + Math.abs(u) * h * 0.06;
+    c.beginPath();
+    c.ellipse(ex, ey, h * rng.range(0.12, 0.3), h * rng.range(0.035, 0.07), 0, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+function giraffe(c: Ctx, x: number, baseY: number, s: number, dir: number, col: string, rng: Rng): void {
+  c.save();
+  c.translate(x, baseY);
+  c.scale(dir * s, s);
+  c.fillStyle = col;
+  c.strokeStyle = col;
+  c.lineCap = 'round';
+  // legs (front legs longer: the back slopes down to the tail)
+  c.lineWidth = 0.035;
+  const step = rng.range(-0.04, 0.04);
+  for (const [lx, top] of [[-0.2, 0.5], [-0.12, 0.5], [0.16, 0.56], [0.24, 0.56]] as [number, number][]) {
+    c.beginPath();
+    c.moveTo(lx, -top);
+    c.lineTo(lx + step * (lx > 0 ? 1 : -1), 0);
+    c.stroke();
+  }
+  // body
+  c.beginPath();
+  c.moveTo(-0.26, -0.5);
+  c.quadraticCurveTo(-0.05, -0.6, 0.27, -0.72);
+  c.quadraticCurveTo(0.33, -0.6, 0.26, -0.5);
+  c.quadraticCurveTo(0.02, -0.43, -0.26, -0.5);
+  c.fill();
+  // tail
+  c.lineWidth = 0.012;
+  c.beginPath();
+  c.moveTo(-0.26, -0.55);
+  c.quadraticCurveTo(-0.32, -0.45, -0.3, -0.36);
+  c.stroke();
+  // neck
+  c.beginPath();
+  c.moveTo(0.2, -0.66);
+  c.lineTo(0.42, -1.22);
+  c.lineTo(0.48, -1.2);
+  c.lineTo(0.31, -0.62);
+  c.fill();
+  // head and ossicones
+  c.beginPath();
+  c.ellipse(0.5, -1.22, 0.085, 0.035, 0.45, 0, Math.PI * 2);
+  c.fill();
+  c.lineWidth = 0.014;
+  for (const ox of [0.43, 0.46]) {
+    c.beginPath();
+    c.moveTo(ox, -1.24);
+    c.lineTo(ox - 0.01, -1.3);
+    c.stroke();
+  }
+  c.restore();
+}
+
+function elephant(c: Ctx, x: number, baseY: number, s: number, dir: number, col: string): void {
+  c.save();
+  c.translate(x, baseY);
+  c.scale(dir * s, s);
+  c.fillStyle = col;
+  c.strokeStyle = col;
+  c.lineCap = 'round';
+  // legs
+  for (const lx of [-0.32, -0.18, 0.12, 0.26]) c.fillRect(lx - 0.055, -0.42, 0.11, 0.42);
+  // body
+  c.beginPath();
+  c.ellipse(-0.02, -0.55, 0.42, 0.27, 0, 0, Math.PI * 2);
+  c.fill();
+  // head, ear and trunk
+  c.beginPath();
+  c.ellipse(0.42, -0.62, 0.17, 0.19, 0, 0, Math.PI * 2);
+  c.fill();
+  c.beginPath();
+  c.ellipse(0.32, -0.58, 0.14, 0.2, -0.2, 0, Math.PI * 2);
+  c.fill();
+  c.lineWidth = 0.075;
+  c.beginPath();
+  c.moveTo(0.55, -0.6);
+  c.quadraticCurveTo(0.66, -0.35, 0.6, -0.12);
+  c.stroke();
+  // tusk catches the last light
+  c.strokeStyle = 'rgba(255,220,180,0.55)';
+  c.lineWidth = 0.025;
+  c.beginPath();
+  c.moveTo(0.52, -0.5);
+  c.quadraticCurveTo(0.6, -0.42, 0.66, -0.46);
+  c.stroke();
+  // tail
+  c.strokeStyle = col;
+  c.lineWidth = 0.02;
+  c.beginPath();
+  c.moveTo(-0.43, -0.6);
+  c.quadraticCurveTo(-0.5, -0.45, -0.47, -0.32);
+  c.stroke();
+  c.restore();
+}
+
+export function savanna(c: Ctx, W: number, H: number, rng: Rng): void {
+  const horizon = H * rng.range(0.6, 0.68);
+  const dusk = rng.chance(0.5);
+  fillSky(c, W, H, dusk
+    ? [[0, '#1f1d48'], [0.35, '#6a3a6e'], [0.65, '#d8654a'], [0.85, '#f4a24e'], [1, '#ffd27e']]
+    : [[0, '#3a3f7a'], [0.4, '#b0607a'], [0.7, '#f0915a'], [0.9, '#ffc072'], [1, '#ffe2a0']], horizon);
+  const sx = W * rng.range(0.3, 0.7);
+  const sr = W * rng.range(0.07, 0.1);
+  glow(c, sx, horizon - sr * 0.4, W * 0.6, [255, 170, 90], 0.35);
+  sun(c, sx, horizon - sr * rng.range(0.2, 0.9), sr, [255, 232, 180], [255, 150, 80]);
+  noiseClouds(c, W, H, rng, { y0: 0.05, y1: 0.42, coverage: rng.range(-0.4, -0.2), lit: [255, 196, 150], shadow: [120, 70, 110], sy: 18, alpha: 0.8, fromBelow: true });
+  // distant hills in haze
+  hill(c, rng, W, H, horizon - H * 0.01, H * 0.025, rgba([150, 80, 100], 0.6));
+  hill(c, rng, W, H, horizon + H * 0.005, H * 0.012, rgba([110, 56, 76], 0.8));
+  // the plain: warm dusk light fading into dark grass
+  c.fillStyle = vGradient(c, 0, horizon, H, [[0, '#7a3e44'], [0.25, '#4a2630'], [1, '#160c12']]);
+  c.fillRect(0, horizon, W, H - horizon);
+  const n = new Noise2D(rng);
+  paintField(c, W, H, (u, v) => {
+    const d = Math.max(0.001, (v * H - horizon) / (H - horizon));
+    const g = n.fbm(u * 6 / (0.3 + d), 1 / d, 3);
+    const a = Math.max(0, g) * 0.35 * (1 - d * 0.5);
+    return [255, 160, 100, a * (1 - d)];
+  }, 700, { x: 0, y: horizon, w: W, h: H - horizon });
+  const sil = (t: number) => rgba(mix([22, 12, 20], [120, 62, 80], t));
+  // acacias at different distances
+  const trees = rng.int(3, 5);
+  for (let i = 0; i < trees; i++) {
+    const far = rng.range(0, 1);
+    const tx = W * (i + rng.range(0.2, 0.8)) / trees;
+    acacia(c, rng, tx, horizon + H * (0.005 + (1 - far) * 0.06), H * (0.07 + (1 - far) * 0.16), sil(far * 0.6));
+  }
+  // a herd walking across the plain
+  const dir = rng.chance(0.5) ? 1 : -1;
+  const giraffes = rng.int(2, 4);
+  const gx = W * rng.range(0.15, 0.55);
+  for (let i = 0; i < giraffes; i++) {
+    const s = H * rng.range(0.15, 0.22);
+    giraffe(c, gx + i * W * rng.range(0.05, 0.09), horizon + H * rng.range(0.03, 0.06), s, dir, sil(0.08), rng);
+  }
+  const elephants = rng.int(1, 3);
+  const ex = gx + W * rng.range(0.25, 0.4) * (rng.chance(0.5) ? 1 : -1);
+  for (let i = 0; i < elephants; i++) {
+    const s = H * rng.range(0.13, 0.18) * (i === elephants - 1 && elephants > 1 ? 0.6 : 1);
+    elephant(c, ex + i * W * 0.07 * dir, horizon + H * rng.range(0.04, 0.07), s, dir, sil(0.1));
+  }
+  // birds heading home
+  c.strokeStyle = 'rgba(30,16,26,0.85)';
+  c.lineWidth = Math.max(1, W * 0.0012);
+  for (let i = 0; i < 9; i++) {
+    const bx = sx + rng.range(-0.25, 0.25) * W;
+    const by = horizon - H * rng.range(0.2, 0.45);
+    const bw = W * rng.range(0.005, 0.011);
+    c.beginPath();
+    c.moveTo(bx - bw, by - bw * 0.3);
+    c.quadraticCurveTo(bx - bw * 0.4, by - bw * 0.5, bx, by);
+    c.quadraticCurveTo(bx + bw * 0.4, by - bw * 0.5, bx + bw, by - bw * 0.3);
+    c.stroke();
+  }
+  // tall grass in the foreground
+  const unit = W / 1000;
+  c.lineCap = 'round';
+  for (let i = 0; i < 900; i++) {
+    const x = rng.next() * W;
+    const y = H * rng.range(0.9, 1.02);
+    const len = H * rng.range(0.03, 0.09);
+    const bend = rng.range(-0.4, 0.4) * len;
+    c.strokeStyle = rgba(mix([16, 8, 12], [70, 36, 40], rng.next() * 0.5), 0.95);
+    c.lineWidth = unit * rng.range(0.8, 1.8);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo(x + bend * 0.2, y - len * 0.6, x + bend, y - len);
+    c.stroke();
+  }
+  grain(c, W, H, 0.045, 61);
+  vignette(c, W, H, 0.3);
+}
+
+// ───────────────────────── Tulip fields with a windmill ─────────────────────────
+
+const TULIP_COLORS: RGB[] = [
+  [214, 40, 52], [246, 196, 40], [236, 110, 160], [250, 244, 236], [240, 120, 40], [150, 70, 170], [226, 60, 100],
+];
+
+function windmill(c: Ctx, x: number, baseY: number, h: number, ang: number, body: RGB, haze: RGB, hazeA: number): void {
+  const col = (k: RGB) => rgba(mix(k, haze, hazeA));
+  const w0 = h * 0.34;
+  const w1 = h * 0.2;
+  // tower
+  c.fillStyle = col(body);
+  c.beginPath();
+  c.moveTo(x - w0 / 2, baseY);
+  c.lineTo(x - w1 / 2, baseY - h * 0.8);
+  c.lineTo(x + w1 / 2, baseY - h * 0.8);
+  c.lineTo(x + w0 / 2, baseY);
+  c.fill();
+  c.fillStyle = col(shade(body, -0.25));
+  c.beginPath();
+  c.moveTo(x + w0 * 0.1, baseY);
+  c.lineTo(x + w1 * 0.1, baseY - h * 0.8);
+  c.lineTo(x + w1 / 2, baseY - h * 0.8);
+  c.lineTo(x + w0 / 2, baseY);
+  c.fill();
+  // gallery, door and window
+  c.fillStyle = col([60, 44, 36]);
+  c.fillRect(x - w0 * 0.62, baseY - h * 0.36, w0 * 1.24, h * 0.025);
+  c.fillRect(x - w0 * 0.1, baseY - h * 0.13, w0 * 0.2, h * 0.13);
+  c.fillRect(x - w1 * 0.12, baseY - h * 0.62, w1 * 0.24, h * 0.07);
+  // cap
+  c.fillStyle = col([70, 60, 56]);
+  c.beginPath();
+  c.moveTo(x - w1 * 0.65, baseY - h * 0.8);
+  c.quadraticCurveTo(x, baseY - h * 1.02, x + w1 * 0.65, baseY - h * 0.8);
+  c.fill();
+  // four lattice sails
+  const hubY = baseY - h * 0.86;
+  const len = h * 0.75;
+  for (let k = 0; k < 4; k++) {
+    c.save();
+    c.translate(x, hubY);
+    c.rotate(ang + (k * Math.PI) / 2);
+    c.fillStyle = col([80, 60, 48]);
+    c.fillRect(-h * 0.012, 0, h * 0.024, len);
+    c.strokeStyle = col([236, 228, 214]);
+    c.lineWidth = Math.max(1, h * 0.008);
+    const sw = h * 0.11;
+    c.strokeRect(h * 0.012, len * 0.18, sw, len * 0.82);
+    c.beginPath();
+    for (let j = 1; j < 9; j++) {
+      const y = len * (0.18 + (j / 9) * 0.82);
+      c.moveTo(h * 0.012, y);
+      c.lineTo(h * 0.012 + sw, y);
+    }
+    c.moveTo(h * 0.012 + sw / 2, len * 0.18);
+    c.lineTo(h * 0.012 + sw / 2, len);
+    c.stroke();
+    c.restore();
+  }
+  disc(c, x, hubY, h * 0.025, col([50, 40, 34]));
+}
+
+function tulip(c: Ctx, x: number, y: number, s: number, col: RGB, lean: number): void {
+  // stem and leaves
+  c.strokeStyle = 'rgb(58,110,52)';
+  c.lineWidth = s * 0.08;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.quadraticCurveTo(x + lean * 0.3, y - s * 0.6, x + lean, y - s * 1.1);
+  c.stroke();
+  c.fillStyle = 'rgb(74,130,62)';
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo(x + side * s * 0.35, y - s * 0.45, x + side * s * 0.12, y - s * 0.75);
+    c.quadraticCurveTo(x + side * s * 0.05, y - s * 0.4, x, y);
+    c.fill();
+  }
+  // cup of three petals: darker back petal, two lit front petals
+  const hx = x + lean;
+  const hy = y - s * 1.1;
+  const r = s * 0.22;
+  c.fillStyle = rgba(shade(col, -0.25));
+  c.beginPath();
+  c.ellipse(hx, hy - r * 0.9, r * 0.75, r * 1.15, 0, 0, Math.PI * 2);
+  c.fill();
+  for (const side of [-1, 1]) {
+    c.fillStyle = rgba(shade(col, side < 0 ? 0.08 : -0.08));
+    c.beginPath();
+    c.ellipse(hx + side * r * 0.38, hy - r * 0.85, r * 0.6, r * 1.1, side * 0.18, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.fillStyle = rgba(shade(col, 0.4), 0.55);
+  c.beginPath();
+  c.ellipse(hx - r * 0.35, hy - r * 1.2, r * 0.14, r * 0.5, -0.15, 0, Math.PI * 2);
+  c.fill();
+}
+
+export function tulipFields(c: Ctx, W: number, H: number, rng: Rng): void {
+  const horizon = H * rng.range(0.44, 0.5);
+  const morning = rng.chance(0.35);
+  fillSky(c, W, H, morning
+    ? [[0, '#7b9fd8'], [0.6, '#cfd8ef'], [0.9, '#f8dcc8'], [1, '#fde9d6']]
+    : [[0, '#2d6fc4'], [0.55, '#86b9ea'], [1, '#dceefa']], horizon);
+  const haze: RGB = morning ? [236, 222, 214] : [206, 226, 242];
+  noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.34, coverage: rng.range(-0.2, 0.0), lit: [255, 255, 255], shadow: [170, 186, 212], alpha: 0.9 });
+  // tree line and farms along the horizon
+  for (let x = -W * 0.01; x < W; x += W * rng.range(0.008, 0.02)) {
+    if (rng.chance(0.55)) leafyTree(c, rng, x, horizon + H * 0.004, H * rng.range(0.025, 0.05), mix([60, 100, 60], haze, 0.45), rgba(mix([60, 50, 40], haze, 0.45)), 0.1);
+  }
+  const millX = W * (rng.chance(0.5) ? rng.range(0.15, 0.35) : rng.range(0.65, 0.85));
+  windmill(c, millX, horizon + H * 0.01, H * rng.range(0.2, 0.26), rng.range(0, Math.PI / 2), [120, 70, 56], haze, 0.15);
+  if (rng.chance(0.6)) windmill(c, millX + W * rng.range(0.16, 0.28) * (millX < W / 2 ? 1 : -1), horizon + H * 0.004, H * 0.09, rng.range(0, Math.PI / 2), [120, 70, 56], haze, 0.5);
+  // the field: coloured strips running to a vanishing point
+  const n = new Noise2D(rng);
+  const vx = rng.range(0.4, 0.6);
+  const rows = 4.5;
+  const order = rng.shuffle(TULIP_COLORS.map((_, i) => i));
+  const rowColor = (row: number) => TULIP_COLORS[order[((Math.floor(row) % order.length) + order.length) % order.length]];
+  const fieldX = (u: number, v: number) => {
+    const d = Math.max(0.001, (v * H - horizon) / (H - horizon));
+    return { d, wx: ((u - vx) * (W / H)) / d };
+  };
+  paintField(c, W, H, (u, v) => {
+    const { d, wx } = fieldX(u, v);
+    const row = wx * rows;
+    const f = frac(row);
+    const b = 1 - Math.abs(f - 0.5) / 0.38;
+    let col: RGB;
+    if (b > 0) {
+      const fl = n.noise(wx * 40, (1 / d) * 14) * 0.5 + n.noise(wx * 120, (1 / d) * 40) * 0.5;
+      col = shade(rowColor(row), fl * 0.22 - (1 - b) * 0.25);
+      // green leaves show between the flowers up close
+      col = mix(col, [70, 120, 60], Math.max(0, -fl) * 0.5 * d);
+    } else {
+      col = mix([96, 80, 56], [74, 110, 58], 0.5 + n.noise(wx * 12, 1 / d) * 0.5);
+      col = shade(col, -0.2);
+    }
+    col = mix(col, haze, Math.pow(1 - d, 5) * 0.9);
+    return [col[0], col[1], col[2], 1];
+  }, 1300, { x: 0, y: horizon, w: W, h: H - horizon });
+  // individual tulips in the nearest rows, coloured like the strip they stand in
+  const flowers: { x: number; y: number }[] = [];
+  for (let i = 0; i < 700; i++) flowers.push({ x: rng.next() * W, y: H * rng.range(0.83, 1.05) });
+  flowers.sort((a, b) => a.y - b.y);
+  for (const fl of flowers) {
+    const { d, wx } = fieldX(fl.x / W, Math.min(1, fl.y / H));
+    const row = wx * rows;
+    const f = frac(row);
+    if (Math.abs(f - 0.5) > 0.36) continue;
+    const s = H * 0.055 * d * rng.range(0.8, 1.2);
+    tulip(c, fl.x, fl.y, s, shade(rowColor(row), rng.range(-0.08, 0.08)), rng.range(-0.15, 0.15) * s);
+  }
+  grain(c, W, H, 0.04, 62);
+  vignette(c, W, H, 0.22);
+}

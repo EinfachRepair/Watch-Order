@@ -36,6 +36,16 @@ export interface MotifDef {
   id: string;
   category: CategoryId;
   name: { de: string; en: string };
+  /**
+   * Date (YYYY-MM-DD) a motif added after the first release joins the game. Saves store piece
+   * positions, not the picture, and leaderboards compare times per level – so content updates
+   * must never change an existing puzzle:
+   * - campaign levels only use the original motifs (those without `since`), forever;
+   * - daily challenges include a new motif from its `since` date on, never for past dates.
+   * New motifs are available right away in free play and random picks.
+   * tests/content-stability.test.ts pins this.
+   */
+  since?: string;
 }
 
 export const MOTIFS: MotifDef[] = [
@@ -54,6 +64,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'lavender-field', category: 'nature', name: { de: 'Lavendelfeld', en: 'Lavender Field' } },
   { id: 'waterfall', category: 'nature', name: { de: 'Wasserfall', en: 'Waterfall' } },
   { id: 'sunflowers', category: 'nature', name: { de: 'Sonnenblumen', en: 'Sunflowers' } },
+  { id: 'tulip-fields', category: 'nature', name: { de: 'Tulpenfelder', en: 'Tulip Fields' }, since: '2027-01-01' },
 
   { id: 'sunset-clouds', category: 'sky', name: { de: 'Abendwolken', en: 'Sunset Clouds' } },
   { id: 'aurora', category: 'sky', name: { de: 'Polarlicht', en: 'Aurora' } },
@@ -70,6 +81,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'tropical-fish', category: 'animals', name: { de: 'Tropenfische', en: 'Tropical Fish' } },
   { id: 'flamingos', category: 'animals', name: { de: 'Flamingos', en: 'Flamingos' } },
   { id: 'peacock-feathers', category: 'animals', name: { de: 'Pfauenfedern', en: 'Peacock Feathers' } },
+  { id: 'savanna', category: 'animals', name: { de: 'Savanne', en: 'Savanna' }, since: '2027-01-01' },
 
   { id: 'night-skyline', category: 'cities', name: { de: 'Skyline bei Nacht', en: 'Night Skyline' } },
   { id: 'neon-city', category: 'cities', name: { de: 'Neonstadt', en: 'Neon City' } },
@@ -108,8 +120,14 @@ export const MOTIFS: MotifDef[] = [
 
 export const MOTIF_BY_ID: Record<string, MotifDef> = Object.fromEntries(MOTIFS.map((m) => [m.id, m]));
 
+/** The original motifs of a category: the fixed pool of the campaign (see MotifDef.since). */
 export function motifsOf(cat: CategoryId): MotifDef[] {
-  return MOTIFS.filter((m) => m.category === cat);
+  return MOTIFS.filter((m) => m.category === cat && !m.since);
+}
+
+/** All motifs available for a challenge on a date (YYYY-MM-DD). */
+export function motifsOn(date: string): MotifDef[] {
+  return MOTIFS.filter((m) => !m.since || m.since <= date);
 }
 
 /** Standard image aspect of campaign artwork (3:2 works well on 16:9 PCs and phones alike). */

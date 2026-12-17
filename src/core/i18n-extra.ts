@@ -19,6 +19,8 @@ export const MOTIF_IDS = [
   'nebula', 'ringed-planet', 'galaxy', 'planet-sunrise', 'black-hole', 'alien-world',
   'coral-reef', 'lighthouse', 'tropical-beach', 'ocean-waves', 'sailboats',
   'mandala', 'stained-glass', 'low-poly', 'marble-swirl', 'bauhaus', 'truchet-tiles',
+  // added after the first release
+  'tulip-fields', 'savanna',
 ];
 export const CATEGORY_IDS = ['landscape', 'nature', 'sky', 'animals', 'cities', 'fantasy', 'space', 'ocean', 'art'];
 export const DIFF_IDS = ['beginner', 'easy', 'medium', 'advanced', 'hard', 'expert', 'master', 'legend'];
@@ -271,6 +273,7 @@ const fr = zip({
     'Nébuleuse', 'Planète à anneaux', 'Galaxie spirale', 'Lever de planète', 'Trou noir', 'Monde extraterrestre',
     'Récif de corail', 'Phare', 'Plage de rêve', 'Vagues', 'Régate',
     'Mandala', 'Vitrail', 'Low poly', 'Papier marbré', 'Jeu de formes', 'Carreaux décoratifs',
+    'Champs de tulipes', 'Savane',
   ],
   categories: ['Paysages', 'Nature', 'Ciel', 'Animaux', 'Villes', 'Fantastique', 'Espace', 'Mer', 'Art'],
   diffs: ['Débutant', 'Facile', 'Moyen', 'Avancé', 'Difficile', 'Expert', 'Maître', 'Légende'],
@@ -529,6 +532,7 @@ const es = zip({
     'Nebulosa', 'Planeta con anillos', 'Galaxia espiral', 'Amanecer planetario', 'Agujero negro', 'Mundo alienígena',
     'Arrecife de coral', 'Faro', 'Playa de ensueño', 'Olas', 'Regata',
     'Mandala', 'Vidriera', 'Low poly', 'Papel marmolado', 'Juego de formas', 'Azulejos',
+    'Campos de tulipanes', 'Sabana',
   ],
   categories: ['Paisajes', 'Naturaleza', 'Cielo', 'Animales', 'Ciudades', 'Fantasía', 'Espacio', 'Mar', 'Arte'],
   diffs: ['Principiante', 'Fácil', 'Medio', 'Avanzado', 'Difícil', 'Experto', 'Maestro', 'Leyenda'],
@@ -787,6 +791,7 @@ const it = zip({
     'Nebulosa', 'Pianeta con anelli', 'Galassia a spirale', 'Alba planetaria', 'Buco nero', 'Mondo alieno',
     'Barriera corallina', 'Faro', 'Spiaggia da sogno', 'Onde', 'Regata',
     'Mandala', 'Vetrata', 'Low poly', 'Carta marmorizzata', 'Gioco di forme', 'Piastrelle',
+    'Campi di tulipani', 'Savana',
   ],
   categories: ['Paesaggi', 'Natura', 'Cielo', 'Animali', 'Città', 'Fantasy', 'Spazio', 'Mare', 'Arte'],
   diffs: ['Principiante', 'Facile', 'Medio', 'Avanzato', 'Difficile', 'Esperto', 'Maestro', 'Leggenda'],
@@ -1045,6 +1050,7 @@ const pt = zip({
     'Nebulosa', 'Planeta com anéis', 'Galáxia espiral', 'Nascer planetário', 'Buraco negro', 'Mundo alienígena',
     'Recife de coral', 'Farol', 'Praia dos sonhos', 'Ondas', 'Regata',
     'Mandala', 'Vitral', 'Low poly', 'Papel marmorizado', 'Jogo de formas', 'Azulejos',
+    'Campos de tulipas', 'Savana',
   ],
   categories: ['Paisagens', 'Natureza', 'Céu', 'Animais', 'Cidades', 'Fantasia', 'Espaço', 'Mar', 'Arte'],
   diffs: ['Iniciante', 'Fácil', 'Médio', 'Avançado', 'Difícil', 'Especialista', 'Mestre', 'Lenda'],

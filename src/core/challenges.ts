@@ -1,5 +1,5 @@
 /** Daily and weekend challenges – deterministic per date, identical for every player. */
-import { MOTIFS } from '../art/catalog';
+import { MOTIFS, motifsOn } from '../art/catalog';
 import { mixSeed, Rng } from './rng';
 import { gridFor, timeTargets } from './levels';
 import { ART_ASPECT } from '../art/catalog';
@@ -11,7 +11,7 @@ const DAILY_PIECES = [96, 48, 63, 80, 99, 120, 150]; // Sun..Sat
 export function dailyConfig(d = new Date()): PuzzleConfig {
   const key = dateKey(d);
   const rng = new Rng(mixSeed('daily', key));
-  const motif = rng.pick(MOTIFS);
+  const motif = rng.pick(motifsOn(key));
   const count = DAILY_PIECES[d.getDay()];
   const g = gridFor(count, ART_ASPECT);
   const rotation = d.getDay() === 5; // "twisty Friday"

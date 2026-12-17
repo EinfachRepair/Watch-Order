@@ -1,7 +1,7 @@
 import { CATEGORIES, MOTIFS, motifsOf, ART_ASPECT, type CategoryId } from '../art/catalog';
 import { mixSeed, Rng } from './rng';
 
-/** Base campaign. Expansions (see content/expansions) append further chapters. */
+/** Base campaign; levels beyond it continue endlessly with the same rules (1000 pieces each). */
 export const BASE_LEVELS = 1000;
 export const LEVELS_PER_TIER = 10;
 export const MIN_PIECES = 12;
