@@ -14,7 +14,7 @@ eine gemeinsame TypeScript-Codebasis mit plattformspezifischen Hüllen (Electron
 | **Schwierigkeit** | Alle 10 Level steigt die Teilezahl streng monoton: 12 → … → **1.000 Teile** (40 × 25) ab Level 891. Dazu steigen Formvarianz, Mischart (ausgelegt → gemischt → Haufen) und ab Level 301 drehbare Teile. 10 Schwierigkeitsstufen von „Einsteiger“ bis „Legende“. |
 | **Motive** | 57 originale, prozedural gemalte Motive in 9 Kategorien (Landschaften, Natur, Himmel, Tiere, Städte, Fantasy, Weltraum, Meer & Küste, Kunst & Muster). Jedes Motiv hat unendlich viele Varianten (Seed) und wird **auflösungsunabhängig** in bis zu 8K gerendert – gestochen scharf auf 4K-Monitoren. Lizenzierte Fotopakete können ergänzt werden (siehe [Inhaltspakete](docs/CONTENT_PACKS.md)). |
 | **Puzzle-Tisch** | Echte, individuell geformte Teile (Bézier-Nasen, jede Kante einzigartig), zufällig verteilt. Ziehen, Drehen (Tippen, Rechtsklick, Leertaste/R/Q/E, Mausrad beim Halten, zweiter Finger), Zoomen (Mausrad, Pinch, +/−), Verschieben (Ziehen auf freiem Tisch, Pfeiltasten). Passende Teile rasten automatisch ein und bilden Gruppen; am Rahmen einrasten optional. |
-| **Hilfen** | Vorschau, Hilfsbild im Rahmen, „Nur Randteile“, Tipps, Teile neu verteilen, 4 **Sortierkästen** (inkl. „Randteile einsortieren“). |
+| **Hilfen** | Vorschau, Hilfsbild im Rahmen, „Nur Randteile“, Tipps, Teile neu verteilen, 4 **Sortierkästen** (inkl. „Randteile einsortieren“ und „Nach Farben sortieren“ – verteilt lose Teile ausgewogen nach Farbfamilien auf die freien Kästen). |
 | **KI-Duell** | Einfach / Normal / Schwer. Die KI puzzelt wirklich selbst: Sie sieht nur Kantenform und Farben der Teile, sucht Kandidaten, dreht, trägt und probiert – falsche Versuche werden vom Spielmodell abgewiesen. Ihr Tisch ist live im Duell-Fenster zu sehen. |
 | **Abschluss** | Originalbild ohne Puzzlelinien, Zeit, Sterne, EP/Münzen, automatische Speicherung in der **persönlichen Galerie**, **Export** als PNG in Full HD / 4K / 8K (eigene Bilder in Originalauflösung). |
 | **Modi** | Kampagne (klassisch oder **entspannt ohne Zeit**), **tägliche Herausforderung** (für alle gleich, Serien), **Wochenend-Event** (3 Etappen, 150/300/500 Teile, doppelte Belohnung, goldener Tisch), **freies Puzzeln** mit **eigenen Fotos** oder Bibliotheksmotiven (12–1.000 Teile), **Mehrspieler** (Koop am selben Tisch oder Rennen) per Raumcode. |
@@ -38,9 +38,9 @@ Weitere Befehle:
 npm test             # Unit-Tests (Level-System, Geometrie, Puzzle-Modell, KI löst Puzzles selbst)
 npm run typecheck
 npm run build        # Produktions-Build nach dist/
-npm run e2e          # Browser-End-to-End-Tests gegen dist/ (Playwright): Level lösen, 4K-Export,
+npm run e2e          # baut dist/ und testet im Browser (Playwright): Level lösen, 4K-Export,
                      # Autosave, KI-Duell, Koop/Wettrennen mit zwei Browsern, Capacitor-Brücke,
-                     # Lautstärke-Messung aller Sounds, Smartphone-Ansicht
+                     # Lautstärke-Messung aller Sounds, Sortierkästen, Smartphone-Ansicht
 npm run assets:check # Lizenz-/Asset-Prüfung vor jedem Release
 ```
 

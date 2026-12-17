@@ -11,7 +11,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "server": "node server/server.mjs",
-    "e2e": "node e2e/run.mjs",
+    "e2e": "npm run build && node e2e/run.mjs",
     "assets:check": "node tools/check-assets.mjs"
   },
   "devDependencies": {

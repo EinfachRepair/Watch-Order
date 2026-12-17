@@ -18,6 +18,7 @@ import { addToGallery } from '../../core/gallery';
 import { submitLocal, submitOnline } from '../../core/leaderboard';
 import { AIPlayer } from '../../core/ai';
 import { buildFeatures } from '../../core/features';
+import { clusterColors, type RGB } from '../../core/colorSort';
 import { activeSession, playerName, type MpSession, type MpMessage } from '../../net/multiplayer';
 import { type AnyCanvas, makeCanvas, ctx2d } from '../../art/kit';
 
@@ -202,8 +203,52 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     drawer.append(
       h('div', { class: 'row between' }, h('strong', null, t('puzzle.box', { n: b + 1 })), h('button', { class: 'btn icon ghost', onclick: closeDrawer }, '✕')),
       content.length ? grid : h('div', { class: 'muted small' }, t('puzzle.boxEmpty')),
-      h('button', { class: 'btn', onclick: () => sortEdgesInto(b) }, t('puzzle.sortEdges')),
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+        h('button', { class: 'btn', onclick: () => sortEdgesInto(b) }, t('puzzle.sortEdges')),
+        h('button', { class: 'btn', onclick: () => sortByColour() }, '🎨 ' + t('puzzle.sortColours'))),
     );
+  }
+
+  /** Average colour of every piece (inner part of its cell), computed once from a tiny copy of the picture. */
+  let pieceColours: RGB[] | null = null;
+  function colours(): RGB[] {
+    if (pieceColours) return pieceColours;
+    const S = 8;
+    const c = makeCanvas(cfg.cols * S, cfg.rows * S);
+    const x = ctx2d(c);
+    x.imageSmoothingEnabled = true;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(image as CanvasImageSource, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const out: RGB[] = [];
+    for (let p = 0; p < cfg.cols * cfg.rows; p++) {
+      const pc = model.pieceCol(p);
+      const pr = model.pieceRow(p);
+      let r = 0, g = 0, bl = 0, n = 0;
+      for (let yy = 1; yy < S - 1; yy++) for (let xx = 1; xx < S - 1; xx++) {
+        const o = ((pr * S + yy) * c.width + pc * S + xx) * 4;
+        r += d[o]; g += d[o + 1]; bl += d[o + 2]; n++;
+      }
+      out.push([r / n / 255, g / n / 255, bl / n / 255]);
+    }
+    return (pieceColours = out);
+  }
+
+  /** Sorts all loose single pieces on the table into the empty boxes (or all boxes), grouped by colour. */
+  function sortByColour(): void {
+    const loose = [...model.groups.values()].filter((g) => g.pieces.length === 1 && !g.locked && g.box < 0);
+    if (!loose.length) return toast(t('puzzle.sortNothing'), '🗃');
+    let targets = Array.from({ length: BOX_COUNT }, (_, i) => i).filter((i) => model.boxContents(i).length === 0);
+    if (!targets.length) targets = Array.from({ length: BOX_COUNT }, (_, i) => i);
+    const cols = colours();
+    const assign = clusterColors(loose.map((g) => cols[g.pieces[0]]), targets.length);
+    loose.forEach((g, i) => model.putInBox(g.id, targets[assign[i]]));
+    audio.play('box');
+    haptic(12);
+    closeDrawer();
+    updateBoxes();
+    view?.invalidate();
+    saveNow();
   }
 
   function sortEdgesInto(b: number): void {
@@ -639,7 +684,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     if (active) elapsed += dt;
     if (ai && active && !ai.finished) {
       ai.update(dt);
-      aiView!.cursors.set('ai', { x: ai.cursorX, y: ai.cursorY, name: 'KI', color: '#8fb4ff', holding: ai.holding ? -2 : undefined });
+      aiView!.cursors.set('ai', { x: ai.cursorX, y: ai.cursorY, name: t('duel.ai'), color: '#8fb4ff', holding: ai.holding ? -2 : undefined });
       if (ai.finished && !aiDone && !done) aiWon();
     }
     timerEl.textContent = fmtTime(elapsed);

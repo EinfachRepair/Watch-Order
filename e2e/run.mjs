@@ -264,6 +264,47 @@ await test('Sounds: keine Übersteuerung, ausgewogene Lautstärke-Hierarchie (of
   await p.context().close();
 });
 
+await test('Sortierkästen: Randteile und nach Farben sortieren, Teil wieder herausziehen', async () => {
+  const p = await newPage('boxes');
+  try {
+  await p.evaluate(() => window.__puzzlara.app.go({ name: 'puzzle', config: window.__puzzlara.levelConfig(300, false, true) }));
+  await puzzleReady(p);
+  await closeTutorial(p);
+  await p.waitForTimeout(800);
+  await p.locator('.box-slot').nth(0).click();
+  await p.getByText('Randteile einsortieren').click();
+  await p.getByText('Nach Farben sortieren').click();
+  const r = await p.evaluate(() => {
+    const { model } = window.__puzzlaraPuzzle;
+    const sizes = [0, 1, 2, 3].map((b) => model.boxContents(b).length);
+    const edgesOk = model.boxContents(0).every((g) => model.isEdgePiece(g.pieces[0]));
+    const onTable = [...model.groups.values()].filter((g) => g.box < 0).length;
+    return { sizes, edgesOk, onTable, total: model.groups.size };
+  });
+  assert(r.edgesOk && r.sizes[0] > 0, 'Kasten 1 enthält nur Randteile');
+  assert(r.onTable === 0, `alle Teile einsortiert (${r.onTable} liegen noch)`);
+  const inner = r.sizes.slice(1);
+  assert(inner.every((n) => n > 0), `Farbkästen gefüllt: ${inner}`);
+  assert(Math.max(...inner) <= Math.ceil((inner.reduce((a, b) => a + b, 0) / 3) * 1.4), `ausgewogen: ${inner}`);
+  await p.screenshot({ path: `${OUT}/18-boxes.png` });
+  // a piece can be pulled out of a box onto the table again
+  await p.locator('.box-slot').nth(2).click();
+  const cell = p.locator('.box-piece').first();
+  const bb = await cell.boundingBox();
+  await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(500, 450, { steps: 8 });
+  await p.mouse.up();
+  const after = await p.evaluate(() => [...window.__puzzlaraPuzzle.model.groups.values()].filter((g) => g.box < 0).length);
+  assert(after === 1, `Teil aus dem Kasten gezogen (${after})`);
+  } catch (e) {
+    await p.screenshot({ path: `${OUT}/fail-boxes.png` }).catch(() => {});
+    throw e;
+  } finally {
+    await p.context().close();
+  }
+});
+
 await test('Smartphone-Ansicht (iPhone 13, Touch)', async () => {
   const p = await newPage('phone', { ...devices['iPhone 13'], locale: 'de-DE' });
   await p.waitForTimeout(1200);
