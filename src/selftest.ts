@@ -73,15 +73,16 @@ export async function runSelftest(): Promise<{ ok: boolean; steps: Step[] }> {
         requestAnimationFrame(tick);
       });
     const fmt = ([a, b]: [number, number]) => `${a.toFixed(1)} / ${b.toFixed(1)} ms`;
+    // the first pass warms up caches, mipmaps and the JIT and is discarded; CI runs showed it
+    // inflating p95 several times over
+    await measure();
     const split = await measure();
     puzzle()?.view.setSingleLayer(true);
     await wait(300);
     const single = await measure();
     puzzle()?.view.setSingleLayer(false);
-    const split2 = await measure();
     step('frame time 1000 pieces (p50/p95)', split[1] < 200, fmt(split));
     step('frame time, single canvas (p50/p95)', true, fmt(single));
-    step('frame time, split again (p50/p95)', true, fmt(split2));
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     if (mem) step('JS heap', true, `${Math.round(mem.usedJSHeapSize / 1048576)} MB`);
     step('no script errors', errors.length === 0, errors.slice(0, 3));
