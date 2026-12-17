@@ -873,7 +873,8 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     if (!view) return;
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const wide = W > 820;
+    // side panels on wide screens and on phones held sideways; stacked on top in portrait
+    const wide = W > 820 || (W > H * 1.3 && H < 520);
     const ins = { top: 0, right: 0, bottom: 0, left: 0 };
     const r = (el: Element) => el.getBoundingClientRect();
     if (hud.isConnected) ins.top = r(hud).bottom + 4;

@@ -343,6 +343,43 @@ await test('Barrierefreiheit: axe (WCAG 2.1 AA) auf allen Bildschirmen, Tastatur
   }
 });
 
+await test('Smartphone quer (iPhone 13 landscape): Puzzle und KI-Duell ohne überlappende Bedienelemente', async () => {
+  const p = await newPage('landscape', { ...devices['iPhone 13 landscape'], locale: 'de-DE' });
+  try {
+    const overlaps = () => p.evaluate(() => {
+      const els = [...document.querySelectorAll('.hud > *, .toolbar, .boxes, .duel-panel')].filter((e) => e.offsetParent !== null);
+      const bad = [];
+      for (let i = 0; i < els.length; i++) {
+        const A = els[i].getBoundingClientRect();
+        if (A.right > innerWidth + 1 || A.bottom > innerHeight + 1 || A.left < -1 || A.top < -1) bad.push('offscreen ' + els[i].className);
+        for (let j = i + 1; j < els.length; j++) {
+          const C = els[j].getBoundingClientRect();
+          if (A.left < C.right && C.left < A.right && A.top < C.bottom && C.top < A.bottom) bad.push(els[i].className + ' x ' + els[j].className);
+        }
+      }
+      return bad;
+    });
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'puzzle', config: window.__puzzlara.levelConfig(150, false, true) }));
+    await puzzleReady(p);
+    await closeTutorial(p);
+    await p.waitForTimeout(800);
+    let bad = await overlaps();
+    assert(!bad.length, bad.join(', '));
+    assert(await p.evaluate(() => getComputedStyle(document.querySelector('.boxes')).flexDirection === 'column'), 'Sortierkästen stehen seitlich');
+    await p.screenshot({ path: `${OUT}/19-landscape-puzzle.png` });
+    await p.evaluate(() => window.__puzzlara.app.go({ name: 'puzzle', config: { ...window.__puzzlara.levelConfig(40, false, true), duel: 'normal', mode: 'duel' } }));
+    await p.waitForFunction(() => window.__puzzlaraPuzzle?.ai && !document.querySelector('.loading'), null, { timeout: 60000 });
+    await p.waitForTimeout(800);
+    bad = await overlaps();
+    assert(!bad.length, bad.join(', '));
+    const ins = await p.evaluate(() => window.__puzzlaraPuzzle.view.insets);
+    assert(ins.left > 100 && ins.right > 40, `Tischbereich spart Seitenleisten aus: ${JSON.stringify(ins)}`);
+    await p.screenshot({ path: `${OUT}/20-landscape-duel.png` });
+  } finally {
+    await p.context().close();
+  }
+});
+
 await test('Smartphone-Ansicht (iPhone 13, Touch)', async () => {
   const p = await newPage('phone', { ...devices['iPhone 13'], locale: 'de-DE' });
   await p.waitForTimeout(1200);
