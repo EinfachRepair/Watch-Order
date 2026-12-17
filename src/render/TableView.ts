@@ -78,12 +78,17 @@ function mipLevel(a: PieceAtlas, k: number): MipLevel {
   }
   while (levels.length <= k) {
     const prev = levels[levels.length - 1];
-    levels.push({
-      pages: prev.pages.map((p) => halve(p as AnyCanvas) as CanvasImageSource),
-      shadowPages: prev.shadowPages.map((p) => halve(p as AnyCanvas) as CanvasImageSource),
-      res: prev.res / 2,
-      shadowRes: prev.shadowRes / 2,
-    });
+    try {
+      levels.push({
+        pages: prev.pages.map((p) => halve(p as AnyCanvas) as CanvasImageSource),
+        shadowPages: prev.shadowPages.map((p) => halve(p as AnyCanvas) as CanvasImageSource),
+        res: prev.res / 2,
+        shadowRes: prev.shadowRes / 2,
+      });
+    } catch {
+      // out of canvas memory: keep drawing from the finest level we have
+      return prev;
+    }
   }
   return levels[k];
 }
@@ -308,6 +313,7 @@ export class TableView {
    */
   private layer: AnyCanvas | null = null;
   private layerBack: AnyCanvas | null = null;
+  private layerDisabled = false;
   private layerState: { sig: number; s: number; ox: number; oy: number; w: number; h: number } | null = null;
   /** diagnostics for tests: full static rebuilds / incremental strip updates */
   layerStats = { full: 0, shift: 0, reuse: 0 };
@@ -534,8 +540,23 @@ export class TableView {
         const o = offsets.get(g.id) ?? [0, 0];
         this.drawGroup(ctx, g, o[0], o[1], g.id === draggingId || remoteHeld.has(g.id), remoteHeld.get(g.id) ?? null, cam, mip, full);
       }
+    } else if (this.layerDisabled) {
+      for (const g of groups) {
+        const o = offsets.get(g.id) ?? [0, 0];
+        this.drawGroup(ctx, g, o[0], o[1], g.id === draggingId || remoteHeld.has(g.id), remoteHeld.get(g.id) ?? null, cam, mip, full);
+      }
     } else {
-      const layer = this.updateStaticLayer(groups, dynamic, cam, mip, mipK);
+      let layer: AnyCanvas;
+      try {
+        layer = this.updateStaticLayer(groups, dynamic, cam, mip, mipK);
+      } catch {
+        // no memory for the offscreen layer: draw directly from now on
+        this.layerDisabled = true;
+        this.layer = this.layerBack = null;
+        this.layerState = null;
+        this.invalidate();
+        return;
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(layer as CanvasImageSource, 0, 0);
       for (const g of groups) {

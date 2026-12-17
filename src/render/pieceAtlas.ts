@@ -29,6 +29,15 @@ export function piecePath(g: Geometry, p: number): Path2D {
   return path;
 }
 
+/**
+ * Largest atlas resolution (≤ 1) that keeps the piece pages within `budgetPx` pixels.
+ * Phones and tablets get a smaller budget so WebViews stay below their canvas-memory limits.
+ */
+export function atlasResForBudget(geo: Geometry, budgetPx: number): number {
+  const need = geo.cols * geo.rows * (geo.pw + geo.pad * 2) * (geo.ph + geo.pad * 2);
+  return Math.min(1, Math.sqrt(budgetPx / Math.max(1, need)));
+}
+
 /** Builds the atlas progressively (yielding to the UI) and reports progress 0..1. */
 export async function buildAtlas(
   image: AnyCanvas,
@@ -45,7 +54,8 @@ export async function buildAtlas(
   const perCol = Math.max(1, Math.floor(PAGE / Math.ceil(cellH * res)));
   const perPage = perRow * perCol;
   const pageCount = Math.ceil(n / perPage);
-  const shadowRes = res * 0.5;
+  // shadows are soft silhouettes: a third of the piece resolution is indistinguishable and saves memory
+  const shadowRes = res * 0.34;
   const pages: AnyCanvas[] = [];
   const shadowPages: AnyCanvas[] = [];
   for (let i = 0; i < pageCount; i++) {

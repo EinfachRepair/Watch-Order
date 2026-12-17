@@ -6,11 +6,11 @@ import { store } from '../../core/storage';
 import { type PuzzleConfig, motifTitle, levelConfig } from '../../core/config';
 import { buildGeometry } from '../../core/shapes';
 import { PuzzleModel, type DropResult, type SerializedPuzzle } from '../../core/puzzle';
-import { buildAtlas, atlasSlot, type PieceAtlas } from '../../render/pieceAtlas';
+import { buildAtlas, atlasSlot, atlasResForBudget, type PieceAtlas } from '../../render/pieceAtlas';
 import { TableView } from '../../render/TableView';
 import { loadPuzzleImage, exportImage } from '../../render/images';
 import { audio } from '../../audio/audio';
-import { haptic, saveImageFile, steamUnlock, nativeBridge, platformName } from '../../platform/platform';
+import { haptic, saveImageFile, steamUnlock, nativeBridge, platformName, isTouchDevice } from '../../platform/platform';
 import { starsFor } from '../../core/levels';
 import { recordCompletion, getProfile, saveProfile, checkAchievements } from '../../core/profile';
 import type { AchievementDef } from '../../core/achievements';
@@ -50,6 +50,9 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
   let model: PuzzleModel;
   let atlas: PieceAtlas;
   let image: AnyCanvas;
+  /** puzzle world size = artwork size the pieces were cut from (the kept display copy may be smaller) */
+  let worldW = 0;
+  let worldH = 0;
   let ai: AIPlayer | null = null;
   let elapsed = 0;
   let hints = 0;
@@ -670,10 +673,31 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     image = await loadPuzzleImage(cfg.source, dim);
     if (destroyed) return;
     loadBar.style.width = '15%';
-    const geo = buildGeometry(cfg.cols, cfg.rows, image.width, image.height, cfg.seed, cfg.shapeVariance);
-    atlas = await buildAtlas(image, geo, (f) => (loadBar.style.width = 15 + f * 80 + '%'));
+    worldW = image.width;
+    worldH = image.height;
+    const geo = buildGeometry(cfg.cols, cfg.rows, worldW, worldH, cfg.seed, cfg.shapeVariance);
+    // memory budget for the piece atlas: phones/tablets keep well below WebView canvas limits
+    const mobile = isTouchDevice() && Math.min(screen.width, screen.height) < 1100;
+    const maxRes = atlasResForBudget(geo, mobile ? 22e6 : 48e6);
+    const progress = (f: number) => (loadBar.style.width = 15 + f * 80 + '%');
+    try {
+      atlas = await buildAtlas(image, geo, progress, maxRes);
+    } catch (err) {
+      // canvas allocation refused (memory pressure): retry with a much smaller atlas
+      console.warn('atlas fallback', err);
+      atlas = await buildAtlas(image, geo, progress, maxRes * 0.55);
+    }
     if (destroyed) return;
-    model = new PuzzleModel({ cols: cfg.cols, rows: cfg.rows, width: image.width, height: image.height }, cfg.rotation);
+    // the full-resolution artwork is no longer needed (exports re-render it); keep a display copy
+    if (image.width > 2400) {
+      const small = makeCanvas(2400, Math.round((2400 * image.height) / image.width));
+      const sc = ctx2d(small);
+      sc.imageSmoothingQuality = 'high';
+      sc.drawImage(image as CanvasImageSource, 0, 0, small.width, small.height);
+      image = small;
+      atlas.image = small;
+    }
+    model = new PuzzleModel({ cols: cfg.cols, rows: cfg.rows, width: worldW, height: worldH }, cfg.rotation);
     model.snapFactor = settings().snapStrength;
     model.boardSnap = settings().boardSnap;
     const saved = store.get<SaveState | null>('save.' + cfg.id, null);
@@ -731,7 +755,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     progEl.textContent = t('puzzle.progress', { p: Math.round(model.progress() * 100) });
 
     if (cfg.duel) {
-      const aiModel = new PuzzleModel({ cols: cfg.cols, rows: cfg.rows, width: image.width, height: image.height }, cfg.rotation);
+      const aiModel = new PuzzleModel({ cols: cfg.cols, rows: cfg.rows, width: worldW, height: worldH }, cfg.rotation);
       aiModel.copyFrom(model);
       aiModel.boardSnap = true;
       // what the AI can see: colours sampled from a downscaled copy of the picture
@@ -741,7 +765,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       const sctx = ctx2d(small);
       sctx.drawImage(image as CanvasImageSource, 0, 0, sw, sh);
       const px = sctx.getImageData(0, 0, sw, sh).data;
-      const k = sw / image.width;
+      const k = sw / worldW;
       const feats = buildFeatures(geo, (x, y) => {
         const ix = Math.max(0, Math.min(sw - 1, Math.floor(x * k)));
         const iy = Math.max(0, Math.min(sh - 1, Math.floor(y * k)));
