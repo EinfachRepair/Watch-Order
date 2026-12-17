@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, rgba, shade, mix, vGradient, glow, grain, vignette,
-  noiseClouds, hslRgb, disc, reflect, stars, mountainRange,
+  noiseClouds, hslRgb, disc, reflect, stars, mountainRange, leafyTree,
 } from './kit';
 
 interface SkylineOpts {
@@ -131,33 +131,72 @@ export function harborTown(c: Ctx, W: number, H: number, rng: Rng): void {
   noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.3, coverage: -0.15, lit: [255, 255, 255], shadow: [170, 190, 220] });
   mountainRange(c, rng, W, H, { baseY: H * 0.42, amp: H * 0.12, top: '#7d9a8a', bottom: '#4f6f5a', light: 0.8, rough: 0.5 });
   const water = H * 0.72;
-  // hillside houses in rows (back to front)
+  // hillside houses in rows (back to front) following the slope of the hill; farther rows
+  // sit in a light haze, trees and the odd tower break up the rows
   const colors = [[230, 90, 70], [245, 190, 70], [90, 160, 200], [240, 235, 220], [120, 190, 140], [220, 130, 170], [250, 150, 80]] as RGB[];
-  for (let row = 0; row < 7; row++) {
-    const y = H * (0.42 + row * 0.045);
-    const hh = H * (0.05 + row * 0.006);
+  const hazeCol: RGB = [190, 215, 235];
+  const rows = 7;
+  const ph = rng.range(0, 6.28);
+  const towerRow = rng.int(1, 3);
+  let towerDone = false;
+  for (let row = 0; row < rows; row++) {
+    const haze = (1 - row / (rows - 1)) * 0.35;
+    const baseY = H * (0.42 + row * 0.045);
+    const hh0 = H * (0.05 + row * 0.006);
+    const slope = (x: number) => Math.sin((x / W) * Math.PI * 1.6 + ph + row * 0.5) * H * 0.018 * (1 - row / rows);
     let x = -W * 0.02 + rng.range(0, 0.03) * W;
     while (x < W) {
-      const w = W * rng.range(0.035, 0.06);
-      const col = rng.pick(colors);
-      c.fillStyle = rgba(shade(col, rng.range(-0.1, 0.05)));
+      const w = W * rng.range(0.032, 0.06);
+      const y = baseY + slope(x + w / 2);
+      if (rng.chance(0.08)) {
+        // a tree in a garden between houses
+        leafyTree(c, rng, x + w / 2, y + H * 0.01, hh0 * 1.6, mix([70, 130, 80], hazeCol, haze), rgba(mix([90, 70, 50], hazeCol, haze)), 0.15);
+        x += w * 0.8;
+        continue;
+      }
+      const hh = hh0 * rng.range(0.85, 1.3);
+      const col = mix(shade(rng.pick(colors), rng.range(-0.1, 0.05)), hazeCol, haze);
+      c.fillStyle = rgba(col);
       c.fillRect(x, y - hh, w, hh + H * 0.05);
+      if (!towerDone && row === towerRow && x > W * 0.35) {
+        // church tower
+        towerDone = true;
+        const tw = w * 0.55;
+        const tx = x + (w - tw) / 2;
+        const th = hh * 2.6;
+        c.fillStyle = rgba(mix([236, 226, 205], hazeCol, haze));
+        c.fillRect(tx, y - th, tw, th);
+        c.fillStyle = rgba(mix([80, 120, 110], hazeCol, haze));
+        c.beginPath();
+        c.moveTo(tx - tw * 0.1, y - th);
+        c.lineTo(tx + tw / 2, y - th - tw * 1.6);
+        c.lineTo(tx + tw * 1.1, y - th);
+        c.fill();
+        c.fillStyle = 'rgba(40,50,70,0.6)';
+        c.beginPath();
+        c.arc(tx + tw / 2, y - th * 0.78, tw * 0.18, 0, Math.PI * 2);
+        c.fill();
+      }
       // roof
-      c.fillStyle = rgba(rng.pick<RGB>([[170, 70, 50], [120, 60, 50], [90, 90, 100]]));
+      c.fillStyle = rgba(mix(rng.pick<RGB>([[170, 70, 50], [120, 60, 50], [90, 90, 100], [190, 95, 60]]), hazeCol, haze));
       c.beginPath();
       c.moveTo(x - w * 0.05, y - hh);
-      c.lineTo(x + w / 2, y - hh - w * 0.35);
+      c.lineTo(x + w / 2, y - hh - w * rng.range(0.28, 0.42));
       c.lineTo(x + w * 1.05, y - hh);
       c.fill();
       // shade side
       c.fillStyle = 'rgba(0,0,0,0.12)';
       c.fillRect(x + w * 0.75, y - hh, w * 0.25, hh + H * 0.05);
-      // windows
-      c.fillStyle = 'rgba(40,50,70,0.75)';
+      // windows (two floors on taller houses)
+      const floors = hh > hh0 * 1.1 ? 2 : 1;
       const ww = w * 0.14;
-      for (let k = 0; k < 3; k++) c.fillRect(x + w * 0.12 + k * w * 0.28, y - hh * 0.7, ww, hh * 0.25);
-      c.fillStyle = 'rgba(255,255,255,0.8)';
-      for (let k = 0; k < 3; k++) c.fillRect(x + w * 0.12 + k * w * 0.28, y - hh * 0.7, ww, hh * 0.03);
+      for (let f = 0; f < floors; f++) {
+        const wy = y - hh * (0.75 - f * 0.38);
+        c.fillStyle = 'rgba(40,50,70,0.72)';
+        for (let k = 0; k < 3; k++) c.fillRect(x + w * 0.12 + k * w * 0.28, wy, ww, hh * 0.2);
+        c.fillStyle = 'rgba(255,255,255,0.75)';
+        for (let k = 0; k < 3; k++) c.fillRect(x + w * 0.12 + k * w * 0.28, wy, ww, hh * 0.025);
+      }
       x += w + W * 0.002;
     }
   }
@@ -166,7 +205,7 @@ export function harborTown(c: Ctx, W: number, H: number, rng: Rng): void {
   c.fillRect(0, water - H * 0.03, W, H * 0.03);
   c.fillStyle = vGradient(c, 0, water, H, [[0, '#2a7fb0'], [1, '#0d3f66']]);
   c.fillRect(0, water, W, H - water);
-  reflect(c, W, H, water, [20, 80, 120], 0.3, 2);
+  reflect(c, W, H, water, [20, 80, 120], 0.42, 1.1);
   // boats
   for (let i = 0; i < 6; i++) {
     const bx = W * rng.range(0.05, 0.95);
