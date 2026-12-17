@@ -62,7 +62,8 @@
       ],
       "category": "Game",
       "icon": "build/icon.png",
-      "maintainer": "Puzzlara Team"
+      "maintainer": "Puzzlara Team",
+      "executableName": "puzzlara"
     },
     "asarUnpack": [
       "node_modules/steamworks.js/**"
