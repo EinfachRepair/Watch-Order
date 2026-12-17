@@ -118,6 +118,15 @@ export class TableView {
   private readonly bgCtx: CanvasRenderingContext2D;
   private bgState = '';
   private readonly lamp: HTMLDivElement;
+  /** draw table, lamp light and pieces into one canvas (previous approach; kept for A/B measurements) */
+  private singleLayer = false;
+  setSingleLayer(on: boolean): void {
+    this.singleLayer = on;
+    this.bg.style.display = this.lamp.style.display = on ? 'none' : '';
+    this.bgState = '';
+    this.layerState = null;
+    this.invalidate();
+  }
   private ctx: CanvasRenderingContext2D;
   model: PuzzleModel;
   atlas: PieceAtlas;
@@ -576,8 +585,21 @@ export class TableView {
 
     // table surface (moves with the camera)
     const pat = this.tableRepeatPattern();
+    if (this.singleLayer) {
+      if (pat) {
+        const texScale = Math.min(Math.max(0.4, (m.width / 2048) * 1.4) * 0.5, 1.6 / (s * dpr));
+        pat.setTransform(new DOMMatrix([s * dpr * texScale, 0, 0, s * dpr * texScale, camX * dpr, camY * dpr]));
+        ctx.fillStyle = pat;
+      } else ctx.fillStyle = tableBase(this.tableId);
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      const lg = ctx.createRadialGradient(this.canvas.width * 0.5, this.canvas.height * 0.42, 0, this.canvas.width * 0.5, this.canvas.height * 0.42, Math.max(this.canvas.width, this.canvas.height) * 0.75);
+      lg.addColorStop(0, 'rgba(255,245,225,0.08)');
+      lg.addColorStop(1, 'rgba(0,0,0,0.38)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
     const bgState = `${this.tableId}|${!!pat}|${s}|${camX}|${camY}|${this.bg.width}x${this.bg.height}`;
-    if (bgState !== this.bgState) {
+    if (!this.singleLayer && bgState !== this.bgState) {
       // the table moves only with the camera: dragging pieces leaves this layer untouched
       this.bgState = bgState;
       const bc = this.bgCtx;
@@ -590,7 +612,7 @@ export class TableView {
       } else bc.fillStyle = tableBase(this.tableId);
       bc.fillRect(0, 0, this.bg.width, this.bg.height);
     }
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (!this.singleLayer) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
     // board frame
     ctx.setTransform(s * dpr, 0, 0, s * dpr, camX * dpr, camY * dpr);
