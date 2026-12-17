@@ -2,6 +2,8 @@
 import { h, clear } from './dom';
 import { t } from '../core/i18n';
 import { audio } from '../audio/audio';
+import { moodForCategory } from '../audio/music';
+import { MOTIF_BY_ID } from '../art/catalog';
 import { settings, onSettings } from '../core/settings';
 import type { PuzzleConfig } from '../core/config';
 
@@ -71,6 +73,11 @@ class App {
     this.current?.destroy?.();
     clear(this.root);
     this.route = route;
+    // the music mood follows the picture being puzzled; every other screen uses the calm theme
+    if (route.name === 'puzzle') {
+      const src = route.config.source;
+      audio.setMood(moodForCategory(src.kind === 'motif' ? MOTIF_BY_ID[src.motif]?.category : undefined));
+    } else if (route.name !== 'settings') audio.setMood('calm');
     this.current = f(route);
     this.root.appendChild(this.current.el);
   }

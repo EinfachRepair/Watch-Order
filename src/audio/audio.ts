@@ -2,6 +2,8 @@
  * Sound engine: every sound effect and the ambient music are synthesised at runtime with the
  * Web Audio API – no third-party audio files, so there are no licensing questions.
  */
+import { MOODS, composeBar, barSeconds, type MoodId } from './music';
+
 export type Sfx = 'pick' | 'drop' | 'snap' | 'lock' | 'rotate' | 'complete' | 'ui' | 'achievement' | 'lose' | 'box' | 'hint' | 'coin';
 
 /** Background music sits ~4 dB under the interaction sounds at equal slider positions. */
@@ -18,6 +20,9 @@ export class AudioEngine {
   private musicTimer: number | null = null;
   private nextBar = 0;
   private bar = 0;
+  private mood: MoodId = 'calm';
+  private pendingMood: MoodId | null = null;
+  private motifSeed = Math.floor(Math.random() * 1e9);
   private sfxVol = 0.8;
   private musicVol = 0.45;
   private musicWanted = false;
@@ -216,35 +221,43 @@ export class AudioEngine {
     this.musicTimer = null;
   }
 
+  /** Switches the music mood; takes effect on the next bar line, so the change is musical. */
+  setMood(m: MoodId): void {
+    if (m === this.mood && this.pendingMood === null) return;
+    this.pendingMood = m === this.mood ? null : m;
+  }
+
+  currentMood(): MoodId {
+    return this.pendingMood ?? this.mood;
+  }
+
   /** Schedules music bars up to `until` (seconds, context time). */
   scheduleMusic(until?: number): void {
     const ctx = this.ctx;
     if (!ctx || this.musicVol <= 0) return;
     const horizon = until ?? ctx.currentTime + 1.5;
-    const barLen = 4.8; // 50 bpm, 4/4
-    // progression (MIDI): Cmaj9, Am9, Fmaj7#11, Gsus/D
-    const prog = [
-      [48, 55, 59, 62, 64],
-      [45, 52, 55, 59, 60],
-      [41, 48, 52, 55, 57],
-      [43, 50, 55, 57, 62],
-    ];
-    const scale = [60, 62, 64, 67, 69, 72, 74, 76, 79];
     while (this.nextBar < horizon) {
-      const chord = prog[this.bar % prog.length];
-      const t = this.nextBar;
-      for (const n of chord) this.pad(t, midi(n), barLen * 1.05);
-      const notes = 2 + Math.floor(Math.random() * 4);
-      for (let i = 0; i < notes; i++) {
-        const nt = t + Math.floor(Math.random() * 8) * (barLen / 8);
-        this.pluck(nt, midi(scale[Math.floor(Math.random() * scale.length)] + (Math.random() < 0.2 ? 12 : 0)));
+      if (this.pendingMood) {
+        this.mood = this.pendingMood;
+        this.pendingMood = null;
+        this.bar = 0;
+        this.motifSeed = Math.floor(Math.random() * 1e9);
       }
-      this.nextBar += barLen;
+      const mood = MOODS[this.mood];
+      const t = this.nextBar;
+      for (const e of composeBar(mood, this.bar, Math.random, this.motifSeed)) {
+        const f = midi(e.midi);
+        if (e.kind === 'pad') this.pad(t + e.at, f, e.dur, mood.pad.wave, mood.pad.cutoff);
+        else if (e.kind === 'bass') this.bass(t + e.at, f, e.dur);
+        else if (mood.lead === 'bell') this.pluck(t + e.at, f);
+        else this.soft(t + e.at, f, e.dur);
+      }
+      this.nextBar += barSeconds(mood);
       this.bar++;
     }
   }
 
-  private pad(t: number, freq: number, dur: number): void {
+  private pad(t: number, freq: number, dur: number, wave: OscillatorType = 'sawtooth', cutoff = 900): void {
     const ctx = this.ctx!;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
@@ -252,7 +265,7 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.value = 900;
+    f.frequency.value = cutoff;
     f.Q.value = 0.3;
     f.connect(g).connect(this.musicGain);
     const s = ctx.createGain();
@@ -260,12 +273,47 @@ export class AudioEngine {
     g.connect(s).connect(this.reverbSend);
     for (const det of [-6, 5]) {
       const o = ctx.createOscillator();
-      o.type = 'sawtooth';
+      o.type = wave;
       o.frequency.value = freq;
       o.detune.value = det;
       o.connect(f);
       o.start(t);
       o.stop(t + dur + 0.1);
+    }
+  }
+
+  /** Round sub bass under the chord root. */
+  private bass(t: number, freq: number, dur: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.04, t + 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.musicGain);
+    o.start(t);
+    o.stop(t + dur + 0.1);
+  }
+
+  /** Soft, piano-like lead: sine with a quiet triangle an octave up, gentle attack. */
+  private soft(t: number, freq: number, dur: number): void {
+    const ctx = this.ctx!;
+    for (const [mul, a, type] of [[1, 1, 'sine'], [2, 0.18, 'triangle']] as [number, number, OscillatorType][]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq * mul;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.04 * a, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.9);
+      o.connect(g).connect(this.musicGain);
+      const s = ctx.createGain();
+      s.gain.value = 0.45;
+      g.connect(s).connect(this.reverbSend);
+      o.start(t);
+      o.stop(t + dur);
     }
   }
 

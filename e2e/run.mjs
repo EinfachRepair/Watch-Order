@@ -249,18 +249,25 @@ await test('Sounds: keine Übersteuerung, ausgewogene Lautstärke-Hierarchie (of
       e.play(s);
       out[s] = measure(await ctx.startRendering());
     }
-    const ctx = new OfflineAudioContext(2, SR * 30, SR);
-    const e = new AudioEngine();
-    e.setVolumes(0, 1);
-    e.attach(ctx);
-    e.scheduleMusic(28);
-    out.music = measure(await ctx.startRendering());
+    for (const mood of ['calm', 'warm', 'night', 'dream', 'city']) {
+      const ctx = new OfflineAudioContext(2, SR * 30, SR);
+      const e = new AudioEngine();
+      e.setVolumes(0, 1);
+      e.attach(ctx);
+      e.setMood(mood);
+      e.scheduleMusic(28);
+      out['music-' + mood] = measure(await ctx.startRendering());
+    }
     return out;
   });
   for (const [k, v] of Object.entries(r)) assert(v.peak < -3, `${k} too hot (${v.peak.toFixed(1)} dBFS peak)`);
   for (const k of ['pick', 'drop', 'snap', 'lock', 'box', 'ui', 'rotate']) assert(r[k].rms > -50 && r[k].rms < -30, `${k} level ${r[k].rms.toFixed(1)} dB out of range`);
   assert(r.complete.rms > r.snap.rms + 6, 'completion fanfare should stand out from interaction sounds');
-  assert(r.music.rms > -48 && r.music.rms < r.snap.rms + 6, 'music level out of range');
+  const moods = Object.keys(r).filter((k) => k.startsWith('music-'));
+  for (const k of moods) assert(r[k].rms > -48 && r[k].rms < r.snap.rms + 6, `${k} level ${r[k].rms.toFixed(1)} dB out of range`);
+  const lv = moods.map((k) => r[k].rms);
+  assert(Math.max(...lv) - Math.min(...lv) < 5, `music moods differ too much in loudness: ${moods.map((k) => k + ' ' + r[k].rms.toFixed(1)).join(', ')}`);
+  console.log('    ' + moods.map((k) => `${k} ${r[k].rms.toFixed(1)} dB`).join(' · ') + ` · snap ${r.snap.rms.toFixed(1)} dB`);
   await p.context().close();
 });
 
