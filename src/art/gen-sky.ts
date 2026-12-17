@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng';
 import {
-  type Ctx, SKY_PALETTES, skyStops, fillSky, sun, mountainRange, mist, reflect, pine, rgba, shade, mix, hex,
+  type Ctx, SKY_PALETTES, skyStops, fillSky, sun, mountainRange, mist, reflect, pine, rgba, shade, mix, hex, alpineRange,
   vGradient, glow, stars, grain, vignette, Noise2D, paintField, noiseClouds, hslRgb, disc, hill,
 } from './kit';
 
@@ -147,11 +147,21 @@ export function cloudSea(c: Ctx, W: number, H: number, rng: Rng): void {
   const sx = W * rng.range(0.2, 0.8);
   sun(c, sx, H * rng.range(0.3, 0.45), W * 0.03, p.sun, p.halo);
   noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.3, coverage: -0.2, sx: 2, sy: 14, lit: shade(p.halo, 0.4), shadow: mix(hex(p.sky[1]), p.far, 0.4), alpha: 0.7 });
-  mountainRange(c, rng, W, H, { baseY: H * 0.62, amp: H * 0.3, top: rgba(mix(p.far, hex(p.sky[3]), 0.3)), bottom: rgba(p.far), snow: 0.3, light: 1.3, rough: 0.6, peakBias: 0.5 });
+  alpineRange(c, W, H, rng, {
+    horizon: 0.64,
+    haze: mix(hex(p.sky[3]), p.far, 0.25),
+    sunSide: (sx / W - 0.5) * -2,
+    height: rng.range(1.6, 2),
+    hazeDist: 300,
+    lightCol: p.halo,
+    shadowCol: p.far,
+    forest: shade(p.near, 0.2),
+    plain: mix(p.far, hex(p.sky[3]), 0.5),
+  });
   // sea of clouds hiding the valleys
   noiseClouds(c, W, H, rng, { y0: 0.5, y1: 1.05, coverage: 0.35, sx: 2.5, sy: 6, lit: shade(p.halo, 0.6), shadow: mix(p.far, hex(p.sky[2]), 0.5), alpha: 1 });
   mist(c, W, H * 0.6, H * 0.06, shade(p.halo, 0.5), 0.35);
-  mountainRange(c, rng, W, H, { baseY: H * 0.85, amp: H * 0.14, top: rgba(shade(p.near, 0.1)), bottom: rgba(p.near), rough: 0.55, light: 1 });
+  mountainRange(c, rng, W, H, { baseY: H * 0.88, amp: H * 0.12, top: rgba(mix(shade(p.near, 0.15), p.far, 0.3)), bottom: rgba(p.near), rough: 0.45 });
   noiseClouds(c, W, H, rng, { y0: 0.8, y1: 1.1, coverage: 0.2, sx: 3, sy: 8, lit: shade(p.halo, 0.6), shadow: mix(p.far, hex(p.sky[2]), 0.5), alpha: 0.85 });
   grain(c, W, H, 0.04, 11);
   vignette(c, W, H, 0.28);

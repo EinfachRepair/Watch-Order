@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import {
-  type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, mountainRange, mist, reflect, pine, hill, sampleLine,
-  rgba, shade, mix, hex, vGradient, disc, glow, stars, grain, vignette, Noise2D, paintField, hslRgb, noiseClouds, voxelTerrain,
+  type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, mist, reflect, pine, hill, sampleLine,
+  rgba, shade, mix, hex, vGradient, disc, alpineRange, glow, stars, grain, vignette, Noise2D, paintField, hslRgb, noiseClouds, voxelTerrain,
 } from './kit';
 
 export function mountainLake(c: Ctx, W: number, H: number, rng: Rng): void {
@@ -11,9 +11,17 @@ export function mountainLake(c: Ctx, W: number, H: number, rng: Rng): void {
   const sx = W * rng.range(0.25, 0.75);
   sun(c, sx, horizon - H * rng.range(0.08, 0.2), W * 0.03, p.sun, p.halo);
   noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.4, coverage: rng.range(-0.25, 0.05), lit: shade(p.halo, 0.45), shadow: mix(p.far, hex(p.sky[1]), 0.4), alpha: 0.9 });
-  mountainRange(c, rng, W, H, { baseY: horizon - H * 0.06, amp: H * 0.2, top: rgba(mix(p.far, hex(p.sky[3]), 0.45)), snow: 0.35, rough: 0.52, peakBias: 0.4 });
-  mist(c, W, horizon - H * 0.07, H * 0.05, hex(p.sky[3]), 0.4);
-  mountainRange(c, rng, W, H, { baseY: horizon - H * 0.01, amp: H * 0.14, top: rgba(p.far), bottom: rgba(mix(p.far, p.near, 0.6)), snow: 0.2, light: 1.2, rough: 0.58 });
+  alpineRange(c, W, H, rng, {
+    horizon: horizon / H - 0.004,
+    haze: mix(hex(p.sky[3]), p.far, 0.3),
+    sunSide: (sx / W - 0.5) * -2,
+    height: rng.range(1.3, 1.7),
+    hazeDist: 380,
+    lightCol: p.halo,
+    shadowCol: p.far,
+    forest: shade(p.near, 0.15),
+    plain: p.near,
+  });
   mist(c, W, horizon - H * 0.01, H * 0.03, hex(p.sky[3]), 0.35);
   // shore forest
   const treeColor = rgba(shade(p.near, -0.1));

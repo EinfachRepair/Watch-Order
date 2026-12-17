@@ -680,7 +680,7 @@ export function alpineRange(
   W: number,
   H: number,
   rng: Rng,
-  o: { horizon: number; haze: RGB; sunSide?: number; height?: number; forest?: RGB; plain?: RGB },
+  o: { horizon: number; haze: RGB; sunSide?: number; height?: number; forest?: RGB; plain?: RGB; lightCol?: RGB; shadowCol?: RGB; hazeDist?: number },
 ): void {
   const n = new Noise2D(rng);
   const smooth = (e0: number, e1: number, x: number) => {
@@ -702,9 +702,11 @@ export function alpineRange(
     return sum;
   };
   const height = (x: number, z: number) =>
-    smooth(130, 210, z) * (ridge(x * 0.012, z * 0.012) * 60 + n.fbm(x * 0.004, z * 0.004, 2) * 20) * amp - 2;
+    smooth(90, 280, z) * (ridge(x * 0.012, z * 0.012) * 60 + n.fbm(x * 0.004, z * 0.004, 2) * 20) * amp - 2;
   const forest = o.forest ?? [46, 80, 60];
   const plain = o.plain ?? [110, 150, 90];
+  const lightCol = o.lightCol ?? [255, 253, 250];
+  const shadowCol = o.shadowCol ?? [150, 170, 215];
   voxelTerrain(ctx, W, H, {
     horizon: o.horizon,
     camH: 3,
@@ -716,15 +718,15 @@ export function alpineRange(
     color: (x, z, lit, h) => {
       const rough = n.noise(x * 0.1, z * 0.1);
       if (h < 0) return mix(shade(plain, -0.2), plain, lit);
-      const rock = mix([58, 62, 80], [150, 146, 150], Math.min(1, lit * 1.15));
+      const rock = mix(mix([40, 44, 58], shadowCol, 0.3), mix([128, 120, 118], lightCol, 0.22), Math.min(1, lit * 1.15));
       const snow = smooth(-0.2, 0.25, (h - 28 * amp) * 0.08 + (lit - 0.6) * 1.2 + rough * 0.3);
-      const trees = smooth(10 * amp, 5 * amp, h + rough * 3);
+      const trees = smooth(18 * amp, 9 * amp, h + rough * 4);
       const wood = mix(shade(forest, -0.35), shade(forest, 0.2), Math.min(1, lit * 1.2));
       const base = mix(rock, wood, trees);
-      return mix(base, mix([150, 170, 215], [255, 253, 250], Math.min(1, lit * 1.1)), snow * (1 - trees));
+      return mix(base, mix(mix([150, 170, 215], shadowCol, 0.4), mix([255, 253, 250], lightCol, 0.35), Math.min(1, lit * 1.1)), snow * (1 - trees));
     },
     haze: o.haze,
-    hazeDist: 150,
+    hazeDist: o.hazeDist ?? 150,
     maxW: 2000,
   });
 }
