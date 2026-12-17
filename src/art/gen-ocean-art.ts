@@ -548,12 +548,12 @@ export function lowPoly(c: Ctx, W: number, H: number, rng: Rng): void {
 
 /** Natural stone looks: a softly clouded base, a second tone in drifting patches, and veins. */
 const MARBLES: { base: RGB; cloud: RGB; vein: RGB; fine: RGB }[] = [
-  { base: [238, 236, 231], cloud: [214, 212, 210], vein: [96, 98, 106], fine: [150, 150, 156] }, // Carrara
+  { base: [240, 238, 233], cloud: [200, 202, 208], vein: [72, 76, 88], fine: [140, 142, 152] }, // Carrara
   { base: [34, 34, 38], cloud: [52, 50, 54], vein: [222, 184, 104], fine: [180, 176, 170] }, // Nero Marquina with gold
   { base: [26, 84, 66], cloud: [44, 122, 92], vein: [208, 236, 218], fine: [16, 52, 42] }, // verde
   { base: [236, 214, 206], cloud: [220, 182, 172], vein: [150, 96, 92], fine: [246, 236, 230] }, // rosa
   { base: [30, 52, 112], cloud: [46, 76, 150], vein: [232, 202, 120], fine: [170, 190, 230] }, // lapis
-  { base: [242, 232, 214], cloud: [226, 206, 172], vein: [176, 132, 82], fine: [204, 186, 160] }, // travertine/cream
+  { base: [86, 54, 36], cloud: [128, 86, 56], vein: [238, 218, 186], fine: [176, 134, 94] }, // Emperador
 ];
 
 export function marbleSwirl(c: Ctx, W: number, H: number, rng: Rng): void {
