@@ -1,7 +1,7 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, mountainRange, mist, reflect, pine, hill, sampleLine,
-  rgba, shade, mix, hex, vGradient, leafyTree, disc, glow, stars, grain, vignette, Noise2D, paintField, hslRgb, noiseClouds, voxelTerrain,
+  rgba, shade, mix, hex, vGradient, disc, glow, stars, grain, vignette, Noise2D, paintField, hslRgb, noiseClouds, voxelTerrain,
 } from './kit';
 
 export function mountainLake(c: Ctx, W: number, H: number, rng: Rng): void {
@@ -32,54 +32,82 @@ export function mountainLake(c: Ctx, W: number, H: number, rng: Rng): void {
 }
 
 export function rollingHills(c: Ctx, W: number, H: number, rng: Rng): void {
-  const hue = rng.range(85, 130);
-  fillSky(c, W, H, [[0, '#5d9ee6'], [0.45, '#a8d4f5'], [0.75, '#eaf6fb'], [1, '#fdf3dc']], H * 0.55);
-  sun(c, W * rng.range(0.6, 0.9), H * 0.12, W * 0.025, [255, 255, 240], [255, 240, 190]);
-  noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.42, coverage: rng.range(-0.2, 0.1), lit: [255, 255, 255], shadow: [165, 185, 215] });
-  mountainRange(c, rng, W, H, { baseY: H * 0.44, amp: H * 0.08, top: '#9fb8d6', rough: 0.5 });
-  const layers = 6;
-  for (let l = 0; l < layers; l++) {
-    const t = l / (layers - 1);
-    const base = H * (0.47 + t * 0.4);
-    const col = hslRgb(hue + rng.range(-12, 12), 45 + t * 15, 62 - t * 32);
-    const pts = hill(c, rng, W, H, base, H * (0.04 + t * 0.03), vGradient(c, 0, base - H * 0.08, H, [[0, rgba(shade(col, 0.15))], [0.5, rgba(col)], [1, rgba(shade(col, -0.3))]]));
-    // field stripes on the middle layers
-    if (l >= 1 && l <= 3) {
-      c.save();
-      c.beginPath();
-      c.moveTo(0, H);
-      pts.forEach((y, i) => c.lineTo((i / (pts.length - 1)) * W, y));
-      c.lineTo(W, H);
-      c.closePath();
-      c.clip();
-      for (let k = 0; k < 14; k++) {
-        const x0 = rng.next() * W;
-        const fc = hslRgb(rng.pick([45, 60, 90, 110, 35]), rng.range(40, 70), rng.range(45, 65) - t * 15);
-        c.fillStyle = rgba(fc, 0.45);
-        c.beginPath();
-        c.moveTo(x0, 0);
-        c.lineTo(x0 + W * rng.range(0.05, 0.15), 0);
-        c.lineTo(x0 + W * rng.range(0.1, 0.25), H);
-        c.lineTo(x0 - W * rng.range(0.0, 0.08), H);
-        c.fill();
+  const evening = rng.chance(0.3);
+  const horizon = rng.range(0.36, 0.42);
+  if (evening) fillSky(c, W, H, [[0, '#4a6fb5'], [0.5, '#c9a6b8'], [0.85, '#ffd2a0'], [1, '#fff0c8']], H * horizon);
+  else fillSky(c, W, H, [[0, '#5d9ee6'], [0.45, '#a8d4f5'], [0.8, '#eaf6fb'], [1, '#fdf3dc']], H * horizon);
+  const sunX = rng.range(0.15, 0.85);
+  sun(c, W * sunX, H * horizon * (evening ? 0.75 : 0.3), W * 0.024, [255, 252, 236], evening ? [255, 170, 110] : [255, 240, 190]);
+  noiseClouds(c, W, H, rng, { y0: 0.0, y1: horizon * 0.8, coverage: rng.range(-0.25, 0.05), lit: evening ? [255, 226, 200] : [255, 255, 255], shadow: evening ? [170, 140, 170] : [165, 185, 215] });
+  const n = new Noise2D(rng);
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  // gentle hills, distant mountains rising behind
+  const woodsAt = (x: number, z: number) => n.fbm(x * 0.05 + 11, z * 0.05, 3);
+  const height = (x: number, z: number) =>
+    n.fbm(x * 0.035, z * 0.035, 3) * 6.5 + n.fbm(x * 0.011 + 7, z * 0.011, 2) * 8 + smooth(170, 290, z) * (n.ridged(x * 0.012, z * 0.012, 3) * 34 - 6) +
+    // woodland stands above the fields
+    (z < 160 ? smooth(0.36, 0.42, woodsAt(x, z)) * (0.6 + Math.abs(n.noise(x * 2.2, z * 2.2)) * 0.5) : 0);
+  // patchwork of fields: a warped grid in world space, so the fields drape over the hills
+  const crops: RGB[] = [
+    [214, 186, 92], [196, 170, 70], [120, 160, 60], [150, 180, 80], [96, 140, 56], [168, 128, 84], [186, 196, 96], [226, 206, 120],
+  ];
+  const hash = (i: number, j: number) => {
+    const v = Math.sin(i * 127.1 + j * 311.7 + 17.3) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const hedge: RGB = [52, 86, 40];
+  const wood: RGB = [40, 78, 36];
+  voxelTerrain(c, W, H, {
+    horizon,
+    camH: 10,
+    focal: 1,
+    zNear: 10,
+    zFar: 320,
+    height,
+    light: [(sunX - 0.5) * -2, 0.7, -0.4],
+    color: (x, z, lit, h) => {
+      const far = smooth(160, 220, z);
+      // rotate the grid per region, like real field systems
+      const rot = n.noise(x * 0.006, z * 0.006) * 1.2;
+      const cr = Math.cos(rot);
+      const sr = Math.sin(rot);
+      const wx = (x * cr - z * sr) * 0.09 + n.noise(x * 0.03, z * 0.03) * 0.35;
+      const wz = (x * sr + z * cr) * 0.13 + n.noise(x * 0.03 + 4, z * 0.03) * 0.35;
+      const i = Math.floor(wx);
+      const j = Math.floor(wz);
+      const r = hash(i, j);
+      let col = crops[Math.floor(r * crops.length)];
+      // plough lines / crop rows inside a field, fading with distance
+      const rows = Math.sin((r > 0.5 ? wx : wz) * 60) * 0.06 * (1 - smooth(20, 60, z));
+      col = shade(col, rows + (hash(i + 3, j) - 0.5) * 0.12);
+      // woodland patches
+      const woods = woodsAt(x, z);
+      if (woods > 0.36) {
+        // canopy of individual crowns
+        const crown = Math.abs(n.noise(x * 2.2, z * 2.2));
+        col = mix(col, shade(wood, 0.25 - crown * 0.6), smooth(0.36, 0.4, woods));
       }
-      c.restore();
-    }
-    // trees on the hills
-    const nTrees = 6 + l * 4;
-    for (let i = 0; i < nTrees; i++) {
-      const u = rng.next();
-      const y = sampleLine(pts, u) + H * 0.01 * (1 + t);
-      leafyTree(c, rng, u * W, y, H * (0.03 + t * 0.07), shade(col, -0.25), rgba(shade(col, -0.6)), 0.2);
-    }
-  }
-  // flowers in the foreground
-  for (let i = 0; i < 700; i++) {
-    const y = H * (0.86 + Math.pow(rng.next(), 0.7) * 0.15);
-    const x = rng.next() * W;
-    const r = (y / H - 0.8) * W * 0.012;
-    disc(c, x, y, r, rgba(hslRgb(rng.pick([0, 50, 280, 330, 210]), 80, rng.range(60, 80)), 0.9));
-  }
+      // hedgerows along the field borders
+      const ex = Math.min(wx - i, 1 - (wx - i));
+      const ez = Math.min(wz - j, 1 - (wz - j));
+      const hw = 0.016 * (1 - smooth(50, 120, z));
+      if (hw > 0.004) col = mix(col, hedge, smooth(hw, hw * 0.4, Math.min(ex, ez)));
+      let shaded = mix(shade(col, -0.45), shade(col, 0.12), Math.min(1, lit * 1.15));
+      // distant mountains: blue-grey rock with snow on the tops
+      if (far > 0) {
+        const rock = mix([86, 100, 130], [170, 182, 205], Math.min(1, lit));
+        const snow = smooth(18, 24, h) * smooth(0.5, 0.8, lit);
+        shaded = mix(shaded, mix(rock, [250, 250, 255], snow), far);
+      }
+      return shaded;
+    },
+    haze: evening ? [236, 200, 190] : [206, 222, 240],
+    hazeDist: 140,
+    maxW: 2200,
+  });
   grain(c, W, H, 0.04, 4);
   vignette(c, W, H, 0.22);
 }
