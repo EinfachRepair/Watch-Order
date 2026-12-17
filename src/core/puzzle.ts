@@ -40,6 +40,28 @@ export interface SerializedPuzzle {
   z: number;
 }
 
+/**
+ * True if `s` is a well-formed snapshot of a puzzle with `count` pieces: every piece in exactly one
+ * group, finite positions, rotation 0..3. Guards against corrupt saves and broken network peers.
+ */
+export function validState(s: unknown, count: number): s is SerializedPuzzle {
+  if (!s || typeof s !== 'object' || !Array.isArray((s as SerializedPuzzle).groups)) return false;
+  const seen = new Uint8Array(count);
+  let n = 0;
+  for (const g of (s as SerializedPuzzle).groups) {
+    if (!Array.isArray(g) || g.length < 7 || !g.every((v) => typeof v === 'number' && Number.isFinite(v))) return false;
+    const [, , rot, locked] = g;
+    if (!Number.isInteger(rot) || rot < 0 || rot > 3 || (locked !== 0 && locked !== 1)) return false;
+    for (let i = 6; i < g.length; i++) {
+      const p = g[i];
+      if (!Number.isInteger(p) || p < 0 || p >= count || seen[p]) return false;
+      seen[p] = 1;
+      n++;
+    }
+  }
+  return n === count;
+}
+
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
 

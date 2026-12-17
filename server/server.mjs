@@ -40,13 +40,27 @@ let saveTimer = null;
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const tmp = LB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(boards));
-    fs.renameSync(tmp, LB_FILE);
+    try {
+      const tmp = LB_FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(boards));
+      fs.renameSync(tmp, LB_FILE);
+    } catch (e) {
+      console.error('could not save leaderboards:', e.message); // disk full etc. – keep serving
+    }
   }, 1000);
 }
 
-const validBoard = (b) => /^[a-z0-9-]{1,64}$/i.test(b);
+/** Only the boards the game uses – anything else would let clients create unlimited boards. */
+const validBoard = (b) => /^(level-\d{1,5}|daily-\d{4}-\d{2}-\d{2}|weekend-\d{4}-W\d{2}-[1-3])$/.test(b);
+/** Message types clients may send to their room; server-generated ones (players, welcome …) are never relayed. */
+const RELAYED = new Set(['start', 'state', 'req-state', 'grab', 'move', 'drop', 'progress', 'finish']);
+const decode = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return null; // malformed %-escape – a bad request, not a reason to crash
+  }
+};
 const cleanName = (n) =>
   String(n ?? '')
     .replace(/[\u0000-\u001f<>]/g, '')
@@ -61,6 +75,10 @@ function limited(ip, perMinute = 30) {
   rate.set(ip, list);
   return list.length > perMinute;
 }
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, list] of rate) if (!list.some((t) => now - t < 60000)) rate.delete(ip);
+}, 60000).unref();
 
 function submitScore(board, name, time) {
   const list = boards[board] ?? (boards[board] = []);
@@ -98,8 +116,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/health') return send(res, 200, { ok: true, rooms: rooms.size });
   const m = url.pathname.match(/^\/api\/leaderboard\/([^/]+)$/);
   if (m) {
-    const board = decodeURIComponent(m[1]);
-    if (!validBoard(board)) return send(res, 400, { error: 'bad board' });
+    const board = decode(m[1]);
+    if (!board || !validBoard(board)) return send(res, 400, { error: 'bad board' });
     if (req.method === 'GET') return send(res, 200, (boards[board] ?? []).slice(0, 50));
     if (req.method === 'POST') {
       if (limited(ip)) return send(res, 429, { error: 'slow down' });
@@ -124,8 +142,10 @@ const server = http.createServer((req, res) => {
   }
   // static client
   if (req.method === 'GET' && fs.existsSync(STATIC_DIR)) {
-    let file = path.normalize(path.join(STATIC_DIR, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(STATIC_DIR)) return send(res, 403, 'forbidden', 'text/plain');
+    const rel = decode(url.pathname);
+    if (rel === null) return send(res, 400, 'bad request', 'text/plain');
+    let file = path.normalize(path.join(STATIC_DIR, rel));
+    if (file !== STATIC_DIR && !file.startsWith(STATIC_DIR + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (fs.existsSync(file)) return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] ?? 'application/octet-stream');
   }
@@ -191,6 +211,7 @@ function joinRoom(client, room, name) {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG });
 wss.on('connection', (ws) => {
   const client = { id: 'p' + (nextId++).toString(36), ws, room: null, name: '', color: '', progress: 0, finished: undefined, alive: true };
+  ws.client = client;
   ws.on('pong', () => (client.alive = true));
   ws.on('message', (raw) => {
     let m;
@@ -222,7 +243,9 @@ wss.on('connection', (ws) => {
         leave(client);
         return;
     }
-    if (!room) return;
+    if (!room || !RELAYED.has(m.t)) return;
+    // the host owns the table in co-op: only its snapshot may overwrite everyone's puzzle
+    if (m.t === 'state' && client.id !== room.host) return;
     if (m.t === 'start') {
       if (client.id !== room.host) return;
       room.config = m.config;
@@ -246,12 +269,13 @@ wss.on('connection', (ws) => {
 // drop dead connections and stale rooms
 setInterval(() => {
   for (const ws of wss.clients) {
-    const c = [...rooms.values()].flatMap((r) => [...r.members.values()]).find((p) => p.ws === ws);
-    if (c && !c.alive) {
-      ws.terminate();
+    const c = ws.client;
+    if (!c) continue;
+    if (!c.alive) {
+      ws.terminate(); // also connections that never joined a room
       continue;
     }
-    if (c) c.alive = false;
+    c.alive = false;
     ws.ping();
   }
 }, 30000).unref();

@@ -159,3 +159,25 @@ describe('puzzle model', () => {
     expect(m.boxContents(2).length).toBe(0);
   });
 });
+
+describe('validState', () => {
+  it('accepts real snapshots and rejects corrupt ones', async () => {
+    const { PuzzleModel, validState } = await import('../src/core/puzzle');
+    const m = new PuzzleModel({ cols: 4, rows: 3, width: 400, height: 300 }, true);
+    m.scatter(5, 'mixed');
+    const s = m.serialize();
+    expect(validState(s, 12)).toBe(true);
+    expect(validState(s, 13)).toBe(false); // piece missing
+    expect(validState(null, 12)).toBe(false);
+    expect(validState({ groups: 'x' }, 12)).toBe(false);
+    const dup = structuredClone(s);
+    dup.groups[0].push(dup.groups[1][6]);
+    expect(validState(dup, 12)).toBe(false); // piece in two groups
+    const nan = structuredClone(s);
+    nan.groups[0][0] = NaN;
+    expect(validState(nan, 12)).toBe(false);
+    const rot = structuredClone(s);
+    rot.groups[0][2] = 7;
+    expect(validState(rot, 12)).toBe(false);
+  });
+});

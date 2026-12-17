@@ -5,7 +5,7 @@ import { settings, updateSettings } from '../../core/settings';
 import { store } from '../../core/storage';
 import { type PuzzleConfig, motifTitle, levelConfig, puzzleImageDim } from '../../core/config';
 import { buildGeometry } from '../../core/shapes';
-import { PuzzleModel, type DropResult, type SerializedPuzzle } from '../../core/puzzle';
+import { PuzzleModel, validState, type DropResult, type SerializedPuzzle } from '../../core/puzzle';
 import { buildAtlas, atlasSlot, atlasResForBudget, type PieceAtlas } from '../../render/pieceAtlas';
 import { TableView } from '../../render/TableView';
 import { loadPuzzleImage, exportImage, prefetchPuzzleImage, isPrefetched, thumbnail, loadTableTexture } from '../../render/images';
@@ -420,6 +420,9 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     if (!mp || !view) return;
     const from = String(m.from ?? '');
     const pl = mp.players.get(from);
+    // a peer on another version (or a broken one) must not be able to crash this table
+    const num = (v: unknown, def: number) => (typeof v === 'number' && Number.isFinite(v) ? v : def);
+    if ((m.t === 'grab' || m.t === 'move' || m.t === 'drop') && !(Number.isInteger(m.p) && (m.p as number) >= 0 && (m.p as number) < model.count)) return;
     switch (m.t) {
       case 'grab':
       case 'move': {
@@ -427,8 +430,8 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
         const p = Number(m.p);
         const g = model.groupOf(p);
         if (m.t === 'move' && view.heldGroup !== g.id) {
-          g.rot = Number(m.rot ?? g.rot);
-          model.moveGroup(g.id, Number(m.x), Number(m.y));
+          g.rot = num(m.rot, g.rot);
+          model.moveGroup(g.id, num(m.x, g.x), num(m.y, g.y));
         }
         const [cx, cy] = model.pieceWorldCenter(p);
         view.cursors.set(from, { x: cx, y: cy, name: pl?.name ?? '?', color: pl?.color ?? '#fff', holding: g.id });
@@ -438,9 +441,9 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
       case 'drop': {
         const p = Number(m.p);
         const g = model.groupOf(p);
-        g.x = Number(m.x);
-        g.y = Number(m.y);
-        g.rot = Number(m.rot);
+        g.x = num(m.x, g.x);
+        g.y = num(m.y, g.y);
+        g.rot = num(m.rot, g.rot);
         if (from !== mp.me) {
           const cur = view.cursors.get(from);
           if (cur) cur.holding = -1;
@@ -449,7 +452,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
         break;
       }
       case 'state':
-        if (from === mp.me) return;
+        if (from === mp.me || !validState(m.state, model.count)) return;
         model.load(m.state as SerializedPuzzle);
         if (typeof m.elapsed === 'number') elapsed = Math.max(elapsed, m.elapsed);
         view.invalidate();
@@ -774,7 +777,7 @@ export function puzzleScreen(cfg: PuzzleConfig): Screen {
     model.boardSnap = settings().boardSnap;
     const saved = store.get<SaveState | null>('save.' + cfg.id, null);
     let resumed = false;
-    if (saved && saved.cols === cfg.cols && saved.rows === cfg.rows && !mp && !cfg.duel) {
+    if (saved && saved.cols === cfg.cols && saved.rows === cfg.rows && !mp && !cfg.duel && validState(saved.state, model.count)) {
       model.load(saved.state);
       elapsed = saved.elapsed;
       hints = saved.hints;

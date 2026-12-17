@@ -85,6 +85,26 @@ describe('multiplayer server', () => {
     c.ws.close();
   });
 
+  it('relays only game messages, and table snapshots only from the host', async () => {
+    const a = await client();
+    a.send({ t: 'create', mode: 'coop', name: 'Host' });
+    const w = await a.next('welcome');
+    const b = await client();
+    b.send({ t: 'join', room: w.room, name: 'Guest' });
+    await b.next('welcome');
+    await a.next('joined');
+    b.send({ t: 'players', host: 'evil', players: [] }); // spoofed server message
+    b.send({ t: 'state', state: { groups: [] } }); // guest may not overwrite the table
+    a.send({ t: 'state', state: { groups: [], z: 7 } });
+    const st = await b.next('state');
+    expect((st.state as { z: number }).z).toBe(7);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(a.msgs.some((m) => m.t === 'players' && m.host === 'evil')).toBe(false);
+    expect(a.msgs.filter((m) => m.t === 'state')).toHaveLength(1);
+    a.ws.close();
+    b.ws.close();
+  });
+
   it('rejects unknown rooms', async () => {
     const a = await client();
     a.send({ t: 'join', room: 'ZZZZ', name: 'x' });
@@ -108,5 +128,12 @@ describe('leaderboard API', () => {
       ['Anna', 120],
     ]);
     expect((await fetch(`${base}/api/leaderboard/bad%20board!`)).status).toBe(400);
+    expect((await fetch(`${base}/api/leaderboard/anything-goes`)).status).toBe(400); // no free-form boards
+  });
+
+  it('survives malformed URLs', async () => {
+    expect((await fetch(`${base}/api/leaderboard/%E0%A4%A`)).status).toBe(400);
+    expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(400);
+    expect((await fetch(`${base}/health`)).status).toBe(200); // still alive
   });
 });
