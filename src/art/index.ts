@@ -78,6 +78,7 @@ export const GENERATORS: Record<string, Generator> = {
   iceberg: M.iceberg,
   'canal-town': M.canalTown,
   rainbow: M.rainbow,
+  'world-tree': M.worldTree,
 };
 
 export function hasGenerator(id: string): boolean {

@@ -713,3 +713,128 @@ function sparklesLine(c: Ctx, rng: Rng, W: number, H: number): void {
     glow(c, x, y, W * rng.range(0.002, 0.005), [255, 255, 240], 0.7);
   }
 }
+
+// ───────────────────────── The world tree ─────────────────────────
+
+export function worldTree(c: Ctx, W: number, H: number, rng: Rng): void {
+  const hue = rng.pick([200, 230, 260, 170]);
+  const ground = H * rng.range(0.82, 0.86);
+  fillSky(c, W, H, [[0, `hsl(${hue + 20},55%,8%)`], [0.5, `hsl(${hue},50%,20%)`], [0.85, `hsl(${hue - 20},45%,42%)`], [1, `hsl(${hue - 40},55%,62%)`]], ground);
+  // stars and a large pale moon behind the crown
+  for (let i = 0; i < 500; i++) {
+    const x = rng.next() * W;
+    const y = rng.next() * ground * 0.7;
+    c.fillStyle = `rgba(255,255,255,${rng.range(0.2, 0.9)})`;
+    c.fillRect(x, y, Math.max(1, W / 1600), Math.max(1, W / 1600));
+  }
+  const tx = W * rng.range(0.42, 0.58);
+  glow(c, tx + W * rng.range(-0.15, 0.15), H * 0.28, W * 0.3, [200, 220, 255], 0.3);
+  disc(c, tx + W * rng.range(-0.2, 0.2), H * rng.range(0.15, 0.3), H * 0.07, 'rgba(240,244,255,0.9)');
+  // distant hills
+  hill(c, rng, W, H, ground - H * 0.04, H * 0.04, `hsl(${hue},30%,22%)`);
+  hill(c, rng, W, H, ground, H * 0.02, `hsl(${hue},30%,12%)`);
+  const bark = `hsl(${hue},25%,9%)`;
+  const ends: [number, number, number][] = [];
+  // recursive branches, tapering, splitting two or three ways
+  const branch = (x: number, y: number, len: number, ang: number, wd: number, depth: number) => {
+    const bend = rng.range(-0.25, 0.25);
+    const x2 = x + Math.sin(ang) * len;
+    const y2 = y - Math.cos(ang) * len;
+    const mx = x + Math.sin(ang + bend) * len * 0.5;
+    const my = y - Math.cos(ang + bend) * len * 0.5;
+    c.strokeStyle = bark;
+    c.lineCap = 'round';
+    c.lineWidth = wd;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo(mx, my, x2, y2);
+    c.stroke();
+    if (depth === 0 || len < H * 0.012) {
+      ends.push([x2, y2, len]);
+      return;
+    }
+    const kids = depth > 5 ? 2 : rng.int(2, 3);
+    for (let k = 0; k < kids; k++) {
+      const spread = (k / (kids - 1 || 1) - 0.5) * rng.range(0.8, 1.2) + rng.range(-0.12, 0.12);
+      // branches keep reaching upwards: the parent's lean is damped at every fork
+      branch(x2, y2, len * rng.range(0.7, 0.79), ang * 0.7 + spread, wd * 0.68, depth - 1);
+    }
+  };
+  // roots
+  for (let i = 0; i < 9; i++) {
+    const a = rng.range(-1, 1);
+    c.strokeStyle = bark;
+    c.lineWidth = W * rng.range(0.006, 0.014);
+    c.beginPath();
+    c.moveTo(tx, ground - H * 0.02);
+    c.quadraticCurveTo(tx + a * W * 0.08, ground, tx + a * W * rng.range(0.14, 0.24), ground + H * rng.range(0.01, 0.06));
+    c.stroke();
+  }
+  // a flared foot, then the trunk
+  c.fillStyle = bark;
+  c.beginPath();
+  c.moveTo(tx - W * 0.07, ground + H * 0.01);
+  c.quadraticCurveTo(tx - W * 0.03, ground - H * 0.03, tx - W * 0.03, ground - H * 0.12);
+  c.lineTo(tx + W * 0.03, ground - H * 0.12);
+  c.quadraticCurveTo(tx + W * 0.03, ground - H * 0.03, tx + W * 0.07, ground + H * 0.01);
+  c.fill();
+  // soft magical halo behind the crown
+  glow(c, tx, H * 0.3, W * 0.4, hslRgbLocal(hue - 40, 60, 60), 0.18);
+  branch(tx, ground, H * 0.2, rng.range(-0.04, 0.04), W * 0.06, 9);
+  // the crown: clusters of small leaves at the branch tips, a few catching the light
+  const leaf = hslRgbLocal(hue - 60, 40, 26);
+  const leafLit = hslRgbLocal(hue - 50, 55, 48);
+  for (const [x, y] of ends) {
+    for (let k = 0; k < 7; k++) {
+      const lx = x + rng.range(-1, 1) * H * 0.018;
+      const ly = y + rng.range(-1, 1) * H * 0.014;
+      const lit = Math.max(0, Math.min(1, (ground * 0.35 - ly) / (ground * 0.5) + 0.5 + rng.range(-0.3, 0.3)));
+      c.fillStyle = rgba(mix(leaf, leafLit, lit), 0.85);
+      c.beginPath();
+      c.ellipse(lx, ly, H * rng.range(0.005, 0.009), H * rng.range(0.003, 0.005), rng.range(0, Math.PI), 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  // lanterns hanging from the branches
+  // spread over the whole crown (the tips are collected left to right)
+  const lanterns = rng.shuffle([...ends]).slice(0, Math.min(36, Math.round(ends.length * 0.08)));
+  for (const [x, y] of lanterns) {
+    const drop = H * rng.range(0.02, 0.06);
+    c.strokeStyle = 'rgba(20,20,28,0.8)';
+    c.lineWidth = Math.max(1, W / 1800);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x, y + drop);
+    c.stroke();
+    const col: RGB = rng.pick([[255, 200, 110], [255, 170, 90], [255, 230, 160]]);
+    glow(c, x, y + drop, H * 0.03, col, 0.55);
+    disc(c, x, y + drop, H * 0.006, rgba(shade(col, 0.4)));
+  }
+  // a little house between the roots, its window lit
+  const hx = tx + W * (rng.chance(0.5) ? -0.08 : 0.05);
+  const hw = W * 0.03;
+  c.fillStyle = `hsl(${hue},20%,7%)`;
+  c.fillRect(hx, ground - hw * 0.7, hw, hw * 0.7);
+  c.beginPath();
+  c.moveTo(hx - hw * 0.1, ground - hw * 0.7);
+  c.lineTo(hx + hw / 2, ground - hw * 1.15);
+  c.lineTo(hx + hw * 1.1, ground - hw * 0.7);
+  c.fill();
+  disc(c, hx + hw * 0.3, ground - hw * 0.35, hw * 0.1, 'rgba(255,200,120,1)');
+  glow(c, hx + hw * 0.3, ground - hw * 0.35, hw * 0.8, [255, 190, 110], 0.5);
+  // fireflies and the ground
+  c.fillStyle = `hsl(${hue},30%,6%)`;
+  c.fillRect(0, ground + H * 0.02, W, H);
+  for (let i = 0; i < 90; i++) glow(c, W * rng.next(), H * rng.range(0.45, 0.98), H * rng.range(0.004, 0.01), [210, 255, 150], 0.8);
+  grain(c, W, H, 0.04, 66);
+  vignette(c, W, H, 0.4);
+}
+
+function hslRgbLocal(h: number, s: number, l: number): RGB {
+  s /= 100;
+  l /= 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+}

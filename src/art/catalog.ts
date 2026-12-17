@@ -98,6 +98,7 @@ export const MOTIFS: MotifDef[] = [
   { id: 'glow-forest', category: 'fantasy', name: { de: 'Leuchtwald', en: 'Glowing Forest' } },
   { id: 'mushroom-forest', category: 'fantasy', name: { de: 'Pilzwald', en: 'Mushroom Forest' } },
   { id: 'airships', category: 'fantasy', name: { de: 'Luftschiffe', en: 'Airships' } },
+  { id: 'world-tree', category: 'fantasy', name: { de: 'Weltenbaum', en: 'World Tree' }, since: '2027-01-01' },
 
   { id: 'nebula', category: 'space', name: { de: 'Nebel', en: 'Nebula' } },
   { id: 'ringed-planet', category: 'space', name: { de: 'Ringplanet', en: 'Ringed Planet' } },
