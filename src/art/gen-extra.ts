@@ -5,7 +5,7 @@ import { Rng } from '../core/rng';
 import {
   type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, mountainRange, mist, reflect, hill, sampleLine,
   rgba, shade, mix, hex, vGradient, leafyTree, disc, glow, stars, grain, vignette, Noise2D, paintField, hslRgb,
-  noiseClouds, lightRays, sparkles, polygon, ridgeProfile,
+  noiseClouds, lightRays, sparkles, polygon, ridgeProfile, voxelTerrain,
 } from './kit';
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -20,69 +20,65 @@ const hash = (i: number) => frac(Math.sin(i * 127.1 + 311.7) * 43758.5453);
 
 export function fjord(c: Ctx, W: number, H: number, rng: Rng): void {
   const p = rng.pick(SKY_PALETTES);
-  const horizon = H * rng.range(0.58, 0.63);
-  fillSky(c, W, H, skyStops(p), horizon);
-  sun(c, W * rng.range(0.42, 0.58), horizon - H * rng.range(0.12, 0.24), W * 0.026, p.sun, p.halo);
+  const horizon = rng.range(0.56, 0.6);
+  fillSky(c, W, H, skyStops(p), H * horizon);
+  const sunX = rng.range(0.4, 0.6);
+  sun(c, W * sunX, H * horizon - H * rng.range(0.14, 0.26), W * 0.026, p.sun, p.halo);
   noiseClouds(c, W, H, rng, { y0: 0.02, y1: 0.4, coverage: rng.range(-0.2, 0.05), lit: shade(p.halo, 0.4), shadow: mix(p.far, hex(p.sky[1]), 0.5), alpha: 0.85 });
-  mountainRange(c, rng, W, H, { baseY: horizon, amp: H * 0.12, top: rgba(mix(p.far, hex(p.sky[3]), 0.35)), snow: 0.35, rough: 0.55 });
-  mist(c, W, horizon - H * 0.01, H * 0.04, hex(p.sky[3]), 0.45);
+  // a winding arm of the sea between sheer granite walls, closed by snowy peaks far away
   const n = new Noise2D(rng);
-  const dark = shade(mix(p.far, p.near, 0.65), -0.1);
-  const lit = mix(shade(p.far, 0.15), p.halo, 0.25);
-  const moss = mix(hslRgb(110, 30, 32), p.near, 0.35);
-  for (const left of [true, false]) {
-    const xEnd = W * rng.range(0.3, 0.4);
-    const top = H * rng.range(0.04, 0.16);
-    const prof = ridgeProfile(rng, 64, 0.55);
-    const pts: [number, number][] = [[left ? 0 : W, top]];
-    for (let i = 0; i <= 64; i++) {
-      const u = i / 64;
-      const y = top + (horizon - top) * Math.pow(u, 1.7) + prof[i] * H * 0.03 * (1 - u * 0.7);
-      pts.push([left ? u * xEnd : W - u * xEnd, Math.min(horizon, y)]);
-    }
-    pts.push([left ? 0 : W, horizon]);
-    c.save();
-    polygon(c, pts, rgba(dark));
-    c.clip();
-    paintField(c, W, H, (u, v) => {
-      const uu = (left ? u : 1 - u) * (W / H);
-      const strata = Math.sin((v * 46 + uu * 18 + n.fbm(uu * 3, v * 3, 3) * 5) * 1.0);
-      const r = n.fbm(uu * 9, v * 22, 5);
-      const edge = 1 - clamp01(uu / ((xEnd / H) * 1.05));
-      let col = mix(dark, lit, clamp01(0.35 + r * 0.9 + strata * 0.12 + edge * 0.25));
-      const mossy = smooth(0.1, 0.35, n.fbm(uu * 5 + 9, v * 7, 4) + (v - 0.3) * 0.4);
-      col = mix(col, moss, mossy * 0.6);
-      return [col[0], col[1], col[2], 1];
-    }, 900, { x: left ? 0 : W - xEnd, y: top - H * 0.05, w: xEnd, h: horizon - top + H * 0.05 });
-    // waterfalls streaking down the wall
-    const falls = rng.int(1, 2);
-    for (let f = 0; f < falls; f++) {
-      const u = rng.range(0.35, 0.7);
-      const x = left ? u * xEnd : W - u * xEnd;
-      const y0 = sampleLine(pts.slice(1, 66).map((q) => q[1]), u);
-      c.strokeStyle = vGradient(c, 0, y0, horizon, [[0, 'rgba(255,255,255,0.75)'], [1, 'rgba(255,255,255,0.15)']]);
-      for (let k = 0; k < 4; k++) {
-        c.lineWidth = W * rng.range(0.0006, 0.0016);
-        c.beginPath();
-        c.moveTo(x + rng.range(-1, 1) * W * 0.002, y0);
-        c.lineTo(x + rng.range(-1, 1) * W * 0.004, horizon);
-        c.stroke();
+  const ph = rng.range(0, 6.28);
+  const bend = rng.range(0.08, 0.16);
+  const cx = (z: number) => Math.sin(z * 0.018 + ph) * z * bend - Math.sin(ph) * 2;
+  const half = rng.range(20, 28);
+  const falls = [rng.range(70, 110), rng.range(90, 150)];
+  const height = (x: number, z: number) => {
+    const d = Math.abs(x - cx(z));
+    const wall = smooth(half, half + 26 + n.noise(x * 0.04, z * 0.04) * 8, d);
+    const end = smooth(170, 260, z) * (n.ridged(x * 0.02, z * 0.02, 3) * 45 + 10);
+    const h = wall * (30 + n.fbm(x * 0.02, z * 0.02, 3) * 18 + n.ridged(x * 0.06, z * 0.06, 3) * 8) + end;
+    return Math.max(0, h);
+  };
+  const granite = mix([70, 72, 80], p.far, 0.3);
+  const graniteLit = mix([168, 162, 156], p.halo, 0.22);
+  const moss = mix([44, 78, 46], p.near, 0.2);
+  const water = p.water;
+  voxelTerrain(c, W, H, {
+    horizon,
+    camH: 0.6,
+    focal: 1,
+    zNear: 6,
+    zFar: 420,
+    height,
+    light: [(sunX - 0.5) * -2.5, 0.55, -0.55],
+    color: (x, z, lit, h) => {
+      if (h <= 0.001) return water;
+      // vertical streaks of the weathered granite
+      const streak = n.noise(x * 0.9, z * 0.9 + h * 0.03) * 0.5 + n.noise(x * 3.1, z * 3.1) * 0.25;
+      let col = mix(shade(granite, -0.35), graniteLit, clamp01(lit * 1.1 + streak * 0.25));
+      // conifer forest on the lower slopes, moss on the ledges above
+      const crown = Math.abs(n.noise(x * 1.6, z * 1.6));
+      const forest = smooth(16, 8, h + n.noise(x * 0.15, z * 0.15) * 6);
+      col = mix(col, mix(shade(moss, -0.45), shade(moss, 0.2), clamp01(lit * 1.1 - crown * 0.5)), forest);
+      col = mix(col, shade(moss, (lit - 0.5) * 0.5), smooth(0.72, 0.85, lit + n.noise(x * 0.4, z * 0.4) * 0.12) * smooth(34, 20, h) * (1 - forest));
+      // snow on the far peaks
+      col = mix(col, mix([200, 210, 235], [255, 254, 250], lit), smooth(44, 52, h + n.noise(x * 0.2, z * 0.2) * 6) * smooth(0.45, 0.6, lit));
+      // waterfalls pouring down the walls
+      for (const zf of falls) {
+        const dz = Math.abs(z - zf);
+        if (dz < 1.2 && h > 2) {
+          const foam = (1 - dz / 1.2) * (0.6 + 0.4 * n.noise(x * 4, h * 0.6));
+          col = mix(col, [245, 250, 255], clamp01(foam));
+        }
       }
-    }
-    c.restore();
-  }
-  // a few red cabins on the shore
-  const sx = W * rng.range(0.38, 0.46);
-  for (let i = 0; i < rng.int(3, 6); i++) {
-    const w = W * rng.range(0.006, 0.01);
-    const x = sx + i * w * 1.6 + rng.range(-1, 1) * w * 0.3;
-    const h = w * 0.7;
-    const y = horizon - H * 0.002;
-    c.fillStyle = rgba(rng.chance(0.75) ? [150, 38, 32] : [235, 230, 215]);
-    c.fillRect(x, y - h, w, h);
-    polygon(c, [[x - w * 0.12, y - h], [x + w / 2, y - h - w * 0.45], [x + w * 1.12, y - h]], '#2a2a2e');
-  }
-  reflect(c, W, H, horizon, p.water, 0.38);
+      return col;
+    },
+    haze: mix(hex(p.sky[3]), p.far, 0.25),
+    hazeDist: 380,
+    maxW: 2200,
+  });
+  mist(c, W, H * horizon - H * 0.006, H * 0.02, hex(p.sky[3]), 0.25);
+  reflect(c, W, H, H * horizon, p.water, 0.38);
   grain(c, W, H, 0.05, 21);
   vignette(c, W, H, 0.3);
 }

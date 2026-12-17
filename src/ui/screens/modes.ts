@@ -5,7 +5,8 @@ import { getProfile, dateKey, currentStreak } from '../../core/profile';
 import { dailyConfig, weekendConfig, isWeekend, msUntilWeekend, weekKey } from '../../core/challenges';
 import { sourceId, type PuzzleConfig, type PuzzleSource } from '../../core/config';
 import { settings, updateSettings } from '../../core/settings';
-import { store, blobPut } from '../../core/storage';
+import { store, blobPut, blobDelete } from '../../core/storage';
+import { galleryEntries } from '../../core/gallery';
 import { thumbnail, prepareCustomImage, BadImageError } from '../../render/images';
 import { CATEGORIES, MOTIFS, MOTIF_BY_ID, ART_ASPECT, type CategoryId } from '../../art/catalog';
 import { gridFor, timeTargets, FREE_PLAY_COUNTS } from '../../core/levels';
@@ -190,6 +191,9 @@ export function duelScreen(): Screen {
 
 // ---------------------------------------------------------------- free play
 
+/** Size of the player's own picture library ("My pictures"). */
+const MAX_OWN_IMAGES = 60;
+
 export function freeScreen(): Screen {
   let count = store.get<number>('ui.freeCount', 96);
   let rotation = store.get<boolean>('ui.freeRot', false);
@@ -202,25 +206,41 @@ export function freeScreen(): Screen {
     app.go({ name: 'puzzle', config: freeConfig(source, count, rotation, true, aspect) });
   };
 
-  const fileInput = h('input', { type: 'file', accept: 'image/*', style: 'display:none' }) as HTMLInputElement;
+  type OwnImage = { blobKey: string; aspect: number; name: string };
+  const ownList = () => store.get<OwnImage[]>('customImages', []);
+  const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: '', style: 'display:none' }) as HTMLInputElement;
   fileInput.addEventListener('change', async () => {
-    const f = fileInput.files?.[0];
-    if (!f) return;
-    try {
-      toast(t('common.loading'), '🖼');
-      const { blob, aspect } = await prepareCustomImage(f);
-      const key = 'img-' + hashString(f.name + f.size + f.lastModified).toString(36);
-      await blobPut(key, blob);
-      const name = f.name.replace(/\.[^.]+$/, '').slice(0, 40);
-      const recent = store.get<{ blobKey: string; aspect: number; name: string }[]>('customImages', []).filter((r) => r.blobKey !== key);
-      recent.unshift({ blobKey: key, aspect, name });
-      store.set('customImages', recent.slice(0, 24));
-      go({ kind: 'custom', blobKey: key, aspect, name }, aspect);
-    } catch (e) {
-      console.warn('custom image', e);
-      toast(e instanceof BadImageError ? t('free.badImage') : t('free.imageFailed'), '⚠️', 4000);
-    } finally {
-      fileInput.value = ''; // picking the same file again must fire "change" again
+    const files = [...(fileInput.files ?? [])];
+    if (!files.length) return;
+    toast(t('common.loading'), '🖼');
+    const added: OwnImage[] = [];
+    let failed: unknown = null;
+    for (const f of files) {
+      try {
+        const { blob, aspect } = await prepareCustomImage(f);
+        const key = 'img-' + hashString(f.name + f.size + f.lastModified).toString(36);
+        await blobPut(key, blob);
+        added.push({ blobKey: key, aspect, name: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+      } catch (e) {
+        console.warn('custom image', e);
+        failed = e;
+      }
+    }
+    fileInput.value = ''; // picking the same file again must fire "change" again
+    if (added.length) {
+      const keys = new Set(added.map((a) => a.blobKey));
+      const all = [...added, ...ownList().filter((r) => !keys.has(r.blobKey))];
+      store.set('customImages', all.slice(0, MAX_OWN_IMAGES));
+      for (const r of all.slice(MAX_OWN_IMAGES)) {
+        if (!galleryEntries().some((g) => g.source.kind === 'custom' && g.source.blobKey === r.blobKey)) void blobDelete(r.blobKey);
+      }
+    }
+    if (failed) toast(failed instanceof BadImageError ? t('free.badImage') : t('free.imageFailed'), '⚠️', 4000);
+    if (files.length === 1 && added.length === 1) {
+      go({ kind: 'custom', ...added[0] }, added[0].aspect);
+    } else if (added.length) {
+      toast(t('free.added', { n: added.length }), '🖼');
+      renderOwn();
     }
   });
 
@@ -260,21 +280,35 @@ export function freeScreen(): Screen {
     }
   });
 
-  const recent = store.get<{ blobKey: string; aspect: number; name: string }[]>('customImages', []);
-  const recentRow = h('div', { class: 'gallery-grid' });
-  for (const r of recent.slice(0, 8)) {
-    const src: PuzzleSource = { kind: 'custom', blobKey: r.blobKey, aspect: r.aspect, name: r.name };
-    const it = h('div', { class: 'gitem' }, thumbDiv(src, 360), h('div', { class: 'gmeta' }, r.name));
-    it.addEventListener('click', () => go(src, r.aspect));
-    recentRow.appendChild(it);
-  }
+  // "My pictures": the player's own library, kept on the device (IndexedDB blobs)
+  const ownGrid = h('div', { class: 'gallery-grid' });
+  const renderOwn = () => {
+    clear(ownGrid);
+    const list = ownList();
+    ownGrid.style.display = list.length ? '' : 'none';
+    for (const r of list) {
+      const src: PuzzleSource = { kind: 'custom', blobKey: r.blobKey, aspect: r.aspect, name: r.name };
+      const del = h('button', { class: 'btn small icon', title: t('free.remove'), 'aria-label': t('free.remove'), style: 'position:absolute;top:8px;right:8px;z-index:1;width:30px;height:30px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.35);font-size:14px;line-height:1' }, '✕');
+      del.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        store.set('customImages', ownList().filter((x) => x.blobKey !== r.blobKey));
+        // finished puzzles in the gallery may still show this picture
+        if (!galleryEntries().some((g) => g.source.kind === 'custom' && g.source.blobKey === r.blobKey)) void blobDelete(r.blobKey);
+        renderOwn();
+      });
+      const it = h('div', { class: 'gitem', role: 'button', tabindex: '0', style: 'position:relative' }, del, thumbDiv(src, 360), h('div', { class: 'gmeta' }, r.name));
+      it.addEventListener('click', () => go(src, r.aspect));
+      ownGrid.appendChild(it);
+    }
+  };
+  renderOwn();
 
   const body = h('div', { class: 'col' },
     h('div', { class: 'card' },
       h('div', { class: 'row between wrap' },
         h('div', null, h('h3', { style: 'margin:0' }, '📷 ', t('free.own')), h('div', { class: 'muted small' }, t('free.ownDesc'))),
         h('button', { class: 'btn primary', onclick: () => fileInput.click() }, t('free.pick')), fileInput),
-      recent.length ? recentRow : null,
+      ownGrid,
     ),
     h('div', { class: 'setting' }, h('label', null, t('free.count')), seg(FREE_PLAY_COUNTS.map((c) => [c, String(c)] as [number, string]), count, (v) => { count = v; store.set('ui.freeCount', v); })),
     h('div', { class: 'setting' }, h('label', null, t('free.rotation')), seg([[0, t('common.no')], [1, t('common.yes')]], rotation ? 1 : 0, (v) => { rotation = v === 1; store.set('ui.freeRot', rotation); })),

@@ -38,7 +38,11 @@ export async function removeFromGallery(id: string): Promise<void> {
   const e = list.find((x) => x.id === id);
   store.set('gallery', list.filter((x) => x.id !== id));
   if (e?.source.kind === 'custom') {
-    const stillUsed = list.some((x) => x.id !== id && x.source.kind === 'custom' && x.source.blobKey === (e.source as { blobKey: string }).blobKey);
+    const key = e.source.blobKey;
+    const stillUsed =
+      list.some((x) => x.id !== id && x.source.kind === 'custom' && x.source.blobKey === key) ||
+      // the picture may also still be in the player's "My pictures" library
+      store.get<{ blobKey: string }[]>('customImages', []).some((r) => r.blobKey === key);
     if (!stillUsed) await blobDelete(e.source.blobKey);
   }
 }
