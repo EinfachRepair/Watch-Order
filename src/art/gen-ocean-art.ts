@@ -3,7 +3,7 @@ import {
   type Ctx, type RGB, SKY_PALETTES, skyStops, fillSky, sun, rgba, shade, mix, vGradient, glow, grain, vignette, Noise2D,
   paintField, noiseClouds, hslRgb, disc, lightRays, sparkles, reflect, polygon, hex,
 } from './kit';
-import { drawReefBed } from './gen-animals';
+import { drawReefBed } from './gen-reef';
 
 // ---------------- Ocean ----------------
 

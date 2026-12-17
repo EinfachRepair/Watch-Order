@@ -12,6 +12,7 @@ import * as F from './gen-fantasy-space';
 import * as O from './gen-ocean-art';
 import * as X from './gen-extra';
 import * as M from './gen-more';
+import * as R from './gen-reef';
 
 export type Generator = (c: Ctx, W: number, H: number, rng: Rng) => void;
 
@@ -34,7 +35,7 @@ export const GENERATORS: Record<string, Generator> = {
   jellyfish: A.jellyfish,
   'bird-flock': A.birdFlock,
   'whale-depths': A.whaleDepths,
-  'tropical-fish': A.tropicalFish,
+  'tropical-fish': R.tropicalFish,
   'night-skyline': C.nightSkyline,
   'neon-city': C.neonCity,
   'harbor-town': C.harborTown,
