@@ -1526,3 +1526,257 @@ export function nightSkyline(c: Ctx, W: number, H: number, rng: Rng): void {
   grain(c, W, H, 0.03, 53);
   vignette(c, W, H, 0.3);
 }
+
+// ------------------------------------------------------------------ sunset sea
+
+type Puff = { x: number; y: number; r: number; e: number };
+
+/**
+ * A cauliflower cumulus: spheres are merged into a height map (max blend), roughened with
+ * noise, then lit per pixel - diffuse from the low sun plus a bright translucent rim where
+ * thin edges face the light.
+ */
+function cumulus(
+  c: Ctx, rng: Rng, n: Noise2D, cx: number, by: number, w: number, h: number,
+  lx: number, ly: number, body: RGB, rim: RGB, hot: RGB, count: number, flat = 0.25,
+): void {
+  const puffs: Puff[] = [];
+  const top = (u: number) => h * Math.pow(Math.max(0, 1 - u * u), 0.55) * (0.4 + 0.6 * Math.max(0, Math.min(1, n.fbm(u * 2.6 + cx * 0.01, by * 0.01, 3) * 0.9 + 0.55)));
+  for (let i = 0; i < count; i++) {
+    const u = rng.range(-1, 1);
+    const tp = top(u);
+    if (tp < h * 0.05) continue;
+    const f = Math.pow(rng.next(), 0.6);
+    const r = Math.max(w * (w < 300 ? 0.2 : 0.08), (w * 0.03 + tp * 0.2) * rng.range(0.5, 1.1) * (1 - f * 0.4));
+    const y = Math.min(by - tp * f, by - r * (0.3 + flat));
+    puffs.push({ x: cx + u * w, y, r, e: f });
+  }
+  for (let i = 0; i < count; i++) {
+    const u = rng.range(-0.97, 0.97);
+    const tp = top(u);
+    if (tp < h * 0.08) continue;
+    const r = (w * 0.012 + tp * 0.07) * rng.range(0.5, 1.2);
+    puffs.push({ x: cx + u * w, y: by - tp * rng.range(0.85, 1.0), r, e: 1 });
+  }
+  if (!puffs.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, rmax = 0;
+  for (const p of puffs) {
+    x0 = Math.min(x0, p.x - p.r); x1 = Math.max(x1, p.x + p.r);
+    y0 = Math.min(y0, p.y - p.r); y1 = Math.max(y1, p.y + p.r);
+    rmax = Math.max(rmax, p.r);
+  }
+  x0 = Math.floor(x0 - 2); y0 = Math.floor(y0 - 2);
+  const sc = Math.min(1, 1500 / Math.max(1, x1 - x0));
+  const cw = Math.max(4, Math.ceil((x1 - x0) * sc) + 4);
+  const ch = Math.max(4, Math.ceil((y1 - y0) * sc) + 4);
+  const hc = makeCanvas(cw, ch);
+  const hx = ctx2d(hc);
+  hx.globalCompositeOperation = 'lighten';
+  const sph = [[0, 1], [0.3, 0.954], [0.5, 0.866], [0.7, 0.714], [0.85, 0.527], [0.95, 0.312], [1, 0]];
+  for (const p of puffs) {
+    const px = (p.x - x0) * sc;
+    const py = (p.y - y0) * sc;
+    const pr = p.r * sc;
+    const k = (p.r / rmax) * 255;
+    const g = hx.createRadialGradient(px, py, 0, px, py, pr);
+    for (const [t, z] of sph) {
+      const v = Math.round(k * z);
+      g.addColorStop(t, `rgb(${v},${v},${v})`);
+    }
+    hx.fillStyle = g;
+    hx.beginPath();
+    hx.arc(px, py, pr, 0, Math.PI * 2);
+    hx.fill();
+  }
+  const img = hx.getImageData(0, 0, cw, ch);
+  const d = img.data;
+  const R = rmax * sc;
+  const hh = new Float32Array(cw * ch);
+  const tmp = new Float32Array(cw * ch);
+  for (let o = 0; o < cw * ch; o++) tmp[o] = (d[o * 4] / 255) * R;
+  // soften the creases between spheres (separable box blur)
+  const br = Math.max(1, Math.round(R * 0.06));
+  for (let j = 0; j < ch; j++) {
+    let acc = 0;
+    for (let i = -br; i <= br; i++) acc += tmp[j * cw + Math.min(cw - 1, Math.max(0, i))];
+    for (let i = 0; i < cw; i++) {
+      hh[j * cw + i] = acc / (2 * br + 1);
+      acc += tmp[j * cw + Math.min(cw - 1, i + br + 1)] - tmp[j * cw + Math.max(0, i - br)];
+    }
+  }
+  for (let i = 0; i < cw; i++) {
+    let acc = 0;
+    for (let j = -br; j <= br; j++) acc += hh[Math.min(ch - 1, Math.max(0, j)) * cw + i];
+    for (let j = 0; j < ch; j++) {
+      tmp[j * cw + i] = acc / (2 * br + 1);
+      acc += hh[Math.min(ch - 1, j + br + 1) * cw + i] - hh[Math.max(0, j - br) * cw + i];
+    }
+  }
+  const f = 1 / Math.max(2, R * 0.5);
+  const amp = R * 0.025;
+  for (let j = 0; j < ch; j++) {
+    for (let i = 0; i < cw; i++) {
+      const o = j * cw + i;
+      const base = tmp[o];
+      hh[o] = base > 0.2 ? base + amp * (n.fbm(i * f + cx * 0.003, j * f + by * 0.003, 3) + 0.12 * n.noise(i * f * 2.5, j * f * 2.5)) * Math.min(1, base / (R * 0.2)) : 0;
+    }
+  }
+  const ll = Math.hypot(lx, ly) || 1;
+  const Lx = lx / ll;
+  const Ly = ly / ll;
+  const Lz = -0.1;
+  const Ln = Math.hypot(Lx, Ly, Lz);
+  const thin = R * 0.3;
+  for (let j = 1; j < ch - 1; j++) {
+    for (let i = 1; i < cw - 1; i++) {
+      const o = j * cw + i;
+      const hv = hh[o];
+      const q = o * 4;
+      if (hv <= 0.3) { d[q + 3] = 0; continue; }
+      const gx = (hh[o + 1] - hh[o - 1]) * 0.5;
+      const gy = (hh[o + cw] - hh[o - cw]) * 0.5;
+      const nl = Math.hypot(gx, gy, 1);
+      const nx = -gx / nl, ny = -gy / nl, nz = 1 / nl;
+      const diff = Math.max(0, ((nx * Lx + ny * Ly + nz * Lz) / Ln + 0.35) / 1.35);
+      const g2 = Math.hypot(gx, gy) || 1;
+      const face = Math.max(0, (-gx / g2) * Lx + (-gy / g2) * Ly);
+      const rimT = Math.exp(-hv / thin) * face;
+      const X = i / sc + x0 - cx;
+      const Y = j / sc + y0 - (by - h * 0.5);
+      const macro = Math.max(0, Math.min(1, 0.45 + 0.8 * (X * Lx + Y * Ly) / (w + h)));
+      let col = mix(body, mix(body, rim, 0.75), Math.min(1, Math.pow(diff, 1.4) * (0.2 + 0.9 * macro) + macro * macro * 0.35));
+      col = mix(col, rim, Math.min(1, rimT * 2.2 * (0.4 + macro)));
+      col = mix(col, hot, Math.min(1, Math.max(0, rimT * 1.6 - 0.45) + Math.pow(diff, 4) * 0.35));
+      d[q] = col[0]; d[q + 1] = col[1]; d[q + 2] = col[2];
+      d[q + 3] = Math.min(255, (hv / Math.max(2.5, R * 0.12)) * 255);
+    }
+  }
+  hx.globalCompositeOperation = 'source-over';
+  hx.putImageData(img, 0, 0);
+  c.drawImage(hc, 0, 0, cw, ch, x0, y0, cw / sc, ch / sc);
+}
+
+/** Dramatic sunset: towering clouds lit from below by a low sun, breaking waves, wet sand. */
+export function sunsetSea(c: Ctx, W: number, H: number, rng: Rng): void {
+  const n = new Noise2D(rng);
+  const flip = rng.chance(0.5);
+  if (flip) {
+    c.save();
+    c.translate(W, 0);
+    c.scale(-1, 1);
+  }
+  const horizon = H * rng.range(0.74, 0.77);
+  const beach = H * rng.range(0.89, 0.91);
+  const asp = W / H;
+  const sunU = rng.range(0.55, 0.68);
+  const S = Math.min(W, H);
+  // sky: pink-red on the left, deep blue high on the right, molten gold at the horizon
+  paintField(c, W, H, (u, v) => {
+    const t = v / (horizon / H);
+    let col = mix([228, 64, 90], [54, 110, 200], smooth(0.15, 0.75, u + (1 - t) * 0.15));
+    col = mix(col, [74, 130, 214], smooth(0.4, 0.95, u) * (1 - t) * 0.6);
+    col = mix(col, [250, 120, 70], smooth(0.55, 0.9, t) * 0.8);
+    col = mix(col, [255, 190, 70], smooth(0.85, 1, t));
+    col = mix(col, [255, 236, 170], smooth(0.95, 1, t) * Math.exp(-Math.abs(u - sunU) * 3));
+    return [col[0], col[1], col[2], 1];
+  }, 900, { x: 0, y: 0, w: W, h: horizon });
+  // fiery wisps sweeping down on the left, streaky stratus on the right
+  paintField(c, W, H, (u, v) => {
+    const t = v / (horizon / H);
+    const x = u * asp;
+    const sweep = n.fbm(x * 2.2 + v * 1.4, v * 3.5 - x * 0.8, 5);
+    const left = smooth(0.5, 0.05, u) * smooth(0.05, 0.25, t) * smooth(0.85, 0.5, t);
+    const a1 = Math.max(0, sweep * 1.6 + 0.2) * left;
+    const streak = n.fbm(x * 0.9 + 9, v * 26, 5);
+    const band = smooth(0.55, 0.72, t) * smooth(1.0, 0.86, t) * smooth(0.25, 0.6, u);
+    const a2 = Math.max(0, streak * 1.4 + 0.35) * band;
+    const a = Math.min(1, a1 + a2);
+    if (a <= 0.01) return [0, 0, 0, 0];
+    const col = mix([255, 120, 60], [255, 196, 90], Math.max(0, sweep) * 0.8 + t * 0.2);
+    return [col[0], col[1], col[2], a * 0.85];
+  }, 1600, { x: 0, y: 0, w: W, h: horizon });
+  // light from the sun, low and to the right
+  const L = (x: number, y: number): [number, number] => [W * sunU - x, horizon + H * 0.05 - y];
+  // towering sunlit cumulus behind the main bank
+  const tx = W * rng.range(0.38, 0.48);
+  cumulus(c, rng, n, tx, H * 0.46, W * 0.14, H * 0.3, ...L(tx, H * 0.3), [214, 70, 60], [255, 150, 50], [255, 232, 130], 160, 0.1);
+  cumulus(c, rng, n, W * 0.56, H * 0.44, W * 0.08, H * 0.12, ...L(W * 0.56, H * 0.4), [220, 90, 80], [255, 160, 70], [255, 220, 130], 70, 0.1);
+  // upper-right drifting puffs, pink with violet shade
+  for (let k = 0; k < 4; k++) {
+    const px = W * rng.range(0.62, 0.95);
+    const py = H * rng.range(0.08, 0.36);
+    const pw = W * rng.range(0.03, 0.08);
+    cumulus(c, rng, n, px, py, pw, pw * rng.range(0.5, 0.9), ...L(px, py), [120, 70, 110], [240, 120, 110], [255, 190, 160], 40, 0.4);
+  }
+  // the great dark bank, rim-lit toward the sun
+  const bx = W * rng.range(0.27, 0.33);
+  cumulus(c, rng, n, bx, H * 0.6, W * 0.36, H * 0.32, ...L(bx, H * 0.45), [40, 42, 86], [214, 100, 100], [255, 170, 80], 420, 0.35);
+  cumulus(c, rng, n, W * 0.58, H * 0.6, W * 0.16, H * 0.16, ...L(W * 0.58, H * 0.55), [62, 48, 90], [230, 110, 80], [255, 170, 80], 160, 0.35);
+  // a row of small dark puffs along the horizon band
+  for (let k = 0; k < 6; k++) {
+    const px = W * rng.range(0.0, 1.0);
+    const py = horizon - H * rng.range(0.07, 0.16);
+    const pw = W * rng.range(0.025, 0.05);
+    cumulus(c, rng, n, px, py, pw, pw * 0.65, ...L(px, py), [70, 52, 96], [220, 110, 110], [255, 170, 110], 20, 0.5);
+  }
+  glow(c, W * sunU, horizon, W * 0.25, [255, 200, 110], 0.35);
+
+  // sea: dark swell with streaks of fire under the sun
+  paintField(c, W, H, (u, v) => {
+    const t = (v * H - horizon) / (beach - horizon);
+    const near = Math.exp(-Math.abs(u - sunU) * (2.5 + t * 2));
+    const st = n.fbm(u * asp * 2 / (0.15 + t), t * 18 + n.noise(u * 9, t * 3) * 0.6, 4);
+    let col = mix([46, 42, 80], [96, 78, 120], st * 0.5 + 0.5);
+    col = mix(col, [150, 80, 100], smooth(0.5, 0, t) * 0.4);
+    col = mix(col, [255, 150, 70], Math.min(1, Math.max(0, st + 0.35) * near * 1.4) * (1 - t * 0.4));
+    col = mix(col, [255, 226, 150], Math.max(0, st - 0.15) * Math.pow(near, 4) * 1.5);
+    col = mix(col, [255, 120, 70], smooth(0.08, 0, t) * 0.6);
+    return [col[0], col[1], col[2], 1];
+  }, 1400, { x: 0, y: horizon, w: W, h: beach - horizon });
+  // rolling waves: dark face, white foam crest broken into sections
+  const waves = [0.18, 0.4, 0.66, 0.9];
+  for (let k = 0; k < waves.length; k++) {
+    const y0 = horizon + (beach - horizon) * waves[k];
+    const amp = S * (0.004 + k * 0.004);
+    const face = S * (0.006 + k * 0.006);
+    const step = Math.max(1, W / 900);
+    for (let x = -step; x < W + step; x += step) {
+      const u = x / W;
+      const sec = smooth(-0.15, 0.25, n.fbm(u * (3 + k) + k * 7, k * 3.1, 3));
+      if (sec <= 0) continue;
+      const yc = y0 + n.noise(u * 2.5, k * 2) * amp * 3 + Math.sin(u * 20 + k) * amp * 0.5;
+      const near = Math.exp(-Math.abs(u - sunU) * 3);
+      c.fillStyle = rgba(mix([24, 24, 48], [120, 60, 50], near * 0.6), 0.55 * sec);
+      c.fillRect(x, yc, step + 0.6, face * sec);
+      const foam = mix([210, 210, 236], [255, 216, 180], near);
+      for (let j = 0; j < 2; j++) {
+        const fy = yc - rng.range(-0.2, 0.9) * amp * sec;
+        c.fillStyle = rgba(foam, rng.range(0.35, 0.8) * sec);
+        c.beginPath();
+        c.ellipse(x + rng.range(-step, step), fy, step * rng.range(2, 5), amp * rng.range(0.25, 0.5) * sec, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+      // spill of foam sliding down the face
+      if (rng.chance(0.35 * sec)) {
+        c.fillStyle = rgba(foam, 0.25);
+        c.fillRect(x, yc + face * rng.range(0.1, 0.8) * sec, step * rng.range(1, 3), Math.max(1, amp * 0.3));
+      }
+    }
+  }
+  // wet sand: a mirror of the fiery sky
+  paintField(c, W, H, (u, v) => {
+    const t = (v * H - beach) / (H - beach);
+    const near = Math.exp(-Math.abs(u - sunU) * 2.2);
+    const st = n.fbm(u * 3, t * 12 + 50, 3);
+    const sky = mix(mix([228, 64, 90], [80, 110, 190], smooth(0.2, 0.8, flip ? 1 - u : u)), [255, 150, 70], 0.55);
+    let col = mix(sky, [255, 150, 60], near * 0.9 + st * 0.25);
+    col = mix(col, [255, 214, 140], Math.pow(near, 4) * (0.5 + st * 0.5));
+    col = mix(col, [90, 50, 54], t * 0.45);
+    const lace = n.fbm(u * 18, t * 4, 3);
+    if (t < 0.22 && lace > 0.05) col = mix(col, [240, 220, 220], Math.min(1, (lace - 0.05) * 3) * (1 - t / 0.22) * 0.8);
+    return [col[0], col[1], col[2], 1];
+  }, 1400, { x: 0, y: beach, w: W, h: H - beach });
+  if (flip) c.restore();
+  grain(c, W, H, 0.03, 59);
+  vignette(c, W, H, 0.28);
+}

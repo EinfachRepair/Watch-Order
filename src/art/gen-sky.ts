@@ -1,45 +1,8 @@
 import { Rng } from '../core/rng';
 import {
   type Ctx, SKY_PALETTES, skyStops, fillSky, sun, mountainRange, mist, reflect, pine, rgba, shade, mix, hex, alpineRange,
-  vGradient, glow, stars, grain, vignette, Noise2D, paintField, noiseClouds, hslRgb, disc, hill,
+  glow, stars, grain, vignette, Noise2D, paintField, noiseClouds, hslRgb, disc, hill,
 } from './kit';
-
-export function sunsetClouds(c: Ctx, W: number, H: number, rng: Rng): void {
-  const p = rng.pick([SKY_PALETTES[0], SKY_PALETTES[2], SKY_PALETTES[4], SKY_PALETTES[3]]);
-  const horizon = H * rng.range(0.72, 0.8);
-  fillSky(c, W, H, skyStops(p), horizon);
-  const sx = W * rng.range(0.3, 0.7);
-  sun(c, sx, horizon - H * 0.03, W * 0.035, p.sun, p.halo);
-  // high cirrus + dramatic lower clouds lit from below
-  noiseClouds(c, W, H, rng, { y0: 0.0, y1: 0.35, coverage: -0.05, sx: 2.2, sy: 12, lit: shade(p.halo, 0.35), shadow: mix(hex(p.sky[1]), p.near, 0.3), alpha: 0.9, fromBelow: true, warp: 0.5 });
-  noiseClouds(c, W, H, rng, { y0: 0.25, y1: 0.68, coverage: 0.05, sx: 3, sy: 7, lit: shade(p.halo, 0.2), shadow: mix(p.far, p.near, 0.4), alpha: 0.95, fromBelow: true });
-  glow(c, sx, horizon, W * 0.4, p.halo, 0.25);
-  // sea
-  c.fillStyle = vGradient(c, 0, horizon, H, [[0, rgba(mix(p.water, p.halo, 0.25))], [1, rgba(shade(p.water, -0.4))]]);
-  c.fillRect(0, horizon, W, H - horizon);
-  reflect(c, W, H, horizon, p.water, 0.25, 1.5);
-  // sun glitter path
-  c.save();
-  c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 500; i++) {
-    const t = Math.pow(rng.next(), 1.5);
-    const y = horizon + t * (H - horizon);
-    const spread = W * (0.02 + t * 0.12);
-    const x = sx + rng.gauss() * spread * 0.5;
-    c.fillStyle = rgba(p.sun, rng.range(0.1, 0.45) * (1 - t * 0.5));
-    c.fillRect(x, y, W * rng.range(0.004, 0.02) * (0.5 + t), Math.max(1, H * 0.0015));
-  }
-  c.restore();
-  // distant headland
-  c.fillStyle = rgba(shade(p.near, -0.2));
-  c.beginPath();
-  c.moveTo(W * 0.72, horizon + 1);
-  c.bezierCurveTo(W * 0.8, horizon - H * 0.05, W * 0.9, horizon - H * 0.07, W, horizon - H * 0.06);
-  c.lineTo(W, horizon + 1);
-  c.fill();
-  grain(c, W, H, 0.04, 8);
-  vignette(c, W, H, 0.3);
-}
 
 export function aurora(c: Ctx, W: number, H: number, rng: Rng): void {
   fillSky(c, W, H, [[0, '#02040f'], [0.5, '#071a33'], [1, '#0f3a4a']], H * 0.7);

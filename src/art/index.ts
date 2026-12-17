@@ -27,7 +27,7 @@ export const GENERATORS: Record<string, Generator> = {
   'flower-meadow': N.flowerMeadow,
   'autumn-lane': N.autumnLane,
   'cherry-blossom': REF.cherryBlossom,
-  'sunset-clouds': S.sunsetClouds,
+  'sunset-clouds': REF.sunsetSea,
   aurora: S.aurora,
   'milky-way': S.milkyWay,
   'cloud-sea': S.cloudSea,
