@@ -65,7 +65,9 @@ const WEEKEND_MOTIFS = ['aurora', 'galaxy', 'floating-islands', 'moon-castle', '
 export function weekendConfig(stage: number, d = new Date()): PuzzleConfig {
   const key = weekKey(d);
   const rng = new Rng(mixSeed('weekend', key, stage));
-  const motif = MOTIFS.find((m) => m.id === rng.pick(WEEKEND_MOTIFS))!;
+  // draw once – drawing inside find() would roll a new motif per comparison and could match none
+  const pick = rng.pick(WEEKEND_MOTIFS);
+  const motif = MOTIFS.find((m) => m.id === pick) ?? MOTIFS[0];
   const g = gridFor(WEEKEND_STAGES[stage - 1], ART_ASPECT);
   const rotation = stage === 3;
   const tt = timeTargets(g.cols * g.rows, rotation);

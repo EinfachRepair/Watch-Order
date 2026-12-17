@@ -1,7 +1,7 @@
 import { h, clear, toast, stars as starsEl } from '../dom';
 import { app, type Screen, pageScreen } from '../app';
 import { t, L, contentLang, motifName, fmtTime } from '../../core/i18n';
-import { getProfile, dateKey } from '../../core/profile';
+import { getProfile, dateKey, currentStreak } from '../../core/profile';
 import { dailyConfig, weekendConfig, isWeekend, msUntilWeekend, weekKey } from '../../core/challenges';
 import { sourceId, type PuzzleConfig, type PuzzleSource } from '../../core/config';
 import { settings, updateSettings } from '../../core/settings';
@@ -101,7 +101,7 @@ export function challengesScreen(tab: 'daily' | 'weekend' = 'daily'): Screen {
               h('div', { class: 'row wrap' },
                 h('span', { class: 'chip' }, `🧩 ${cfg.cols * cfg.rows} ${t('common.pieces')}`),
                 cfg.rotation ? h('span', { class: 'chip' }, '↻ ' + t('common.rotation')) : null,
-                h('span', { class: 'chip gold' }, '🔥 ' + t('daily.streak', { n: p.streak }))),
+                h('span', { class: 'chip gold' }, '🔥 ' + t('daily.streak', { n: currentStreak() }))),
               h('div', { class: 'muted small' }, t('daily.target', { t: fmtTime(cfg.goldTime) })),
               done ? h('div', { class: 'chip good' }, '✓ ' + t('daily.done', { t: fmtTime(done.time) })) : null,
               h('button', { class: 'btn primary big', onclick: () => app.go({ name: 'puzzle', config: cfg }) }, '▶ ', t('common.play')),

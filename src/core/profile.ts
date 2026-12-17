@@ -194,6 +194,21 @@ export function dateKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * The streak as it stands today: it only counts while the last daily challenge was solved today or
+ * yesterday – after a missed day the stored number is history, not a running streak.
+ */
+export function activeStreak(streak: number, lastDaily: string | undefined, today = new Date()): number {
+  if (!lastDaily || streak <= 0) return 0;
+  const y = new Date(today);
+  y.setDate(y.getDate() - 1);
+  return lastDaily === dateKey(today) || lastDaily === dateKey(y) ? streak : 0;
+}
+
+export function currentStreak(today = new Date()): number {
+  return activeStreak(profile.streak, profile.lastDaily, today);
+}
+
 export function spendCoins(n: number): boolean {
   if (profile.coins < n) return false;
   profile.coins -= n;

@@ -2,7 +2,7 @@ import { h } from '../dom';
 import { app, type Screen, pieceIcon } from '../app';
 import { t, lang } from '../../core/i18n';
 import { store } from '../../core/storage';
-import { getProfile, playerLevel, xpForLevel, dateKey } from '../../core/profile';
+import { getProfile, playerLevel, xpForLevel, dateKey, currentStreak } from '../../core/profile';
 import { dailyConfig, isWeekend, weekKey, msUntilWeekend } from '../../core/challenges';
 import { levelConfig, puzzleImageDim, type PuzzleConfig } from '../../core/config';
 import { settings } from '../../core/settings';
@@ -87,7 +87,7 @@ export function menuScreen(): Screen {
         h(
           'div',
           { class: 'tiles' },
-          tile('📅', t('menu.daily'), dailyDone ? '✓ ' + t('lb.daily') : t('daily.streak', { n: p.streak }), () => app.go({ name: 'challenges', tab: 'daily' }), dailyDone ? undefined : t('common.new')),
+          tile('📅', t('menu.daily'), dailyDone ? '✓ ' + t('lb.daily') : t('daily.streak', { n: currentStreak() }), () => app.go({ name: 'challenges', tab: 'daily' }), dailyDone ? undefined : t('common.new')),
           tile('🏆', t('menu.weekend'), isWeekend() ? `${t('weekend.stage', { n: Math.min(3, weekendStages + 1) })} · ${weekendStages}/3` : `⏳ ${Math.ceil(msUntilWeekend() / 86400000)}d`, () => app.go({ name: 'challenges', tab: 'weekend' }), isWeekend() && weekendStages < 3 ? 'LIVE' : undefined),
           tile('🤖', t('menu.duel'), t('duel.record', { w: p.duel.wins.easy + p.duel.wins.normal + p.duel.wins.hard, l: p.duel.losses }), () => app.go({ name: 'duel' })),
           tile('👥', t('menu.multiplayer'), t('mp.coop').split('–')[0] + ' · ' + t('mp.race').split('–')[0], () => app.go({ name: 'mp' })),
